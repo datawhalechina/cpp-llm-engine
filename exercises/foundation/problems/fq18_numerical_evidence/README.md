@@ -31,4 +31,4 @@ bash scripts/workflows/check_foundation_answer.sh /tmp/fq18-answer/main.cpp
 
 ## 主线映射
 
-对应 [`Foundation 数值验证`](/foundation/11_numerical_validation)、[`Chapter03 PyTorch 对照`](/chapter03_matmul/05_test_with_pytorch) 和 [`Chapter09 性能证据`](/chapter09_performance/next/intro)。
+对应 [`Foundation 数值验证`](/foundation/11_numerical_validation)、[`Chapter03 CPU 实现与独立复算`](/chapter03_matmul/03_cpu_reference) 和 [`Chapter09 性能证据`](/chapter09_performance/next/intro)。

@@ -24,6 +24,7 @@ test -f "${starter_root}/fq04_cmake_ctest/starter/src/arithmetic.cpp"
 test -f "${starter_root}/fq04_cmake_ctest/starter/app/main.cpp"
 test -f "${starter_root}/fq04_cmake_ctest/starter/tests/arithmetic_test.cpp"
 test -f "${starter_root}/fq10_vector_add/starter/main.cu"
+test -f "${starter_root}/fq23_memory_pipeline/starter/main.cu"
 
 fq04_build="${tmp_dir}/fq04-build"
 cmake -S "${starter_root}/fq04_cmake_ctest/starter" -B "${fq04_build}"

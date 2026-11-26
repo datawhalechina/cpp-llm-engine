@@ -38,4 +38,4 @@ bash scripts/workflows/check_foundation_answer.sh /tmp/fq22-answer/main.cpp
 
 ## 主线映射
 
-对应 [`Foundation 并发基础`](/foundation/10_concurrency_basics)、[`Chapter10 请求 Worker`](/chapter10_serving/next/07_concurrency_workers) 和 [`终态释放`](/chapter10_serving/next/03_terminal_release)。
+对应 [`Foundation 并发基础`](/foundation/10_concurrency_basics)、[`Chapter10 并发与组批`](/chapter10_serving/next/05_concurrency_batching) 和 [`终态释放`](/chapter10_serving/next/02_terminal_release)。

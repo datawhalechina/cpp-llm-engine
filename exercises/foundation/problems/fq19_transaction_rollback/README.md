@@ -31,4 +31,4 @@ bash scripts/workflows/check_foundation_answer.sh /tmp/fq19-answer/main.cpp
 
 ## 主线映射
 
-对应 [`Foundation 调试与测试`](/foundation/04_debugging_testing_basics)、[`Chapter07 分页事务`](/chapter07_kv_cache/next/03_paged_transaction) 和 [`Chapter10 终态释放`](/chapter10_serving/next/03_terminal_release)。
+对应 [`Foundation 调试与测试`](/foundation/04_debugging_testing_basics)、[`Chapter07 分页事务`](/chapter07_kv_cache/next/03_paged_transaction) 和 [`Chapter10 终态释放`](/chapter10_serving/next/02_terminal_release)。
