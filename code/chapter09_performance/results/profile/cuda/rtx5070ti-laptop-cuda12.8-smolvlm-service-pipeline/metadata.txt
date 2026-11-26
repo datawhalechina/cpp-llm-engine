@@ -1,0 +1,15 @@
+experiment=smolvlm-cuda-service-pipeline-profile
+workload=fixed image, question and four generated tokens per request
+device=NVIDIA GeForce RTX 5070 Ti Laptop GPU
+cuda=12.8
+batches=1,4
+capture_range=HTTP preparation through generation completion
+model_asset=SmolVLM-500M-Instruct-Q8_0.gguf
+mmproj_asset=mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+image_asset=test-1.jpeg
+profiler=Nsight Systems
+correctness=PASS
+finding=q8_0 tile4 GEMV accounts for 74.4 percent of kernel time at batch 1 and 81.9 percent at batch 4
+row_dispatch=batch 4 pack and unpack kernels total 1.636 ms; device-to-device copies total 1.206 ms
+decision=profile explains the hotspot; a paired end-to-end A/B is required before changing the default path
+NVIDIA Nsight Systems version 2024.6.2.225-246235244400v0

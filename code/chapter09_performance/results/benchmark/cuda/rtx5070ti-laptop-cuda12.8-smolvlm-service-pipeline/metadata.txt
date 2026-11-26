@@ -1,0 +1,13 @@
+experiment=smolvlm-cuda-service-stage-matrix
+workload=fixed image grid with variable request batch and repeated question text
+device=NVIDIA GeForce RTX 5070 Ti Laptop GPU
+cuda=12.8
+batches=1,2,4
+text_repeats=1,4
+iterations=2
+generated_tokens_per_request=4
+model_asset=SmolVLM-500M-Instruct-Q8_0.gguf
+mmproj_asset=mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+image_asset=test-1.jpeg
+correctness=CPU/CUDA token match, service lifecycle, request isolation
+note=matrix.tsv stores raw samples and summary.tsv stores arithmetic means; use a paired A/B before changing a default path
