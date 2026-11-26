@@ -36,6 +36,16 @@ const MultimodalStageMetrics& MultimodalRequestMetrics::stage(
 
 double MultimodalRequestMetrics::input_pipeline_seconds() const {
     double total = 0.0;
+    for (std::size_t index = 0;
+         index <= stage_index(MultimodalRequestStage::LanguagePrefill);
+         ++index) {
+        total += stages[index].elapsed_seconds;
+    }
+    return total;
+}
+
+double MultimodalRequestMetrics::request_pipeline_seconds() const {
+    double total = 0.0;
     for (const auto& value : stages) total += value.elapsed_seconds;
     return total;
 }
@@ -116,6 +126,7 @@ const char* multimodal_request_stage_name(MultimodalRequestStage stage) {
         case MultimodalRequestStage::Projector: return "projector";
         case MultimodalRequestStage::EmbeddingComposition: return "embedding_composition";
         case MultimodalRequestStage::LanguagePrefill: return "language_prefill";
+        case MultimodalRequestStage::LanguageDecode: return "language_decode";
         case MultimodalRequestStage::Count: return "invalid";
     }
     return "invalid";

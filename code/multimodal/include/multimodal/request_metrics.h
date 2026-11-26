@@ -1,5 +1,5 @@
 // 多模态 Runtime：请求阶段与资源指标契约
-// 职责：聚合图片输入到 LLM prefill 的阶段耗时、调用次数和峰值存活字节。
+// 职责：聚合图片输入到 LLM decode 的阶段耗时、调用次数和峰值存活字节。
 // 契约：同一时刻只能记录一个阶段；视觉编码与 Projector 可按 visual input 重复出现。
 // 验证：multimodal_request_metrics_test 使用注入时钟覆盖顺序、聚合和错误输入。
 #pragma once
@@ -20,6 +20,7 @@ enum class MultimodalRequestStage : std::size_t {
     Projector,
     EmbeddingComposition,
     LanguagePrefill,
+    LanguageDecode,
     Count,
 };
 
@@ -39,6 +40,7 @@ struct MultimodalRequestMetrics {
 
     const MultimodalStageMetrics& stage(MultimodalRequestStage value) const;
     double input_pipeline_seconds() const;
+    double request_pipeline_seconds() const;
 };
 
 using MultimodalMetricsClock = std::chrono::steady_clock;

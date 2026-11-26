@@ -69,8 +69,15 @@ int main() {
     CPP_LLM_CHECK(suite, metrics.prompt_position_count == 166);
     CPP_LLM_CHECK(suite, metrics.peak_live_bytes == 350);
     CPP_LLM_CHECK(suite, near(metrics.input_pipeline_seconds(), 0.06));
+    CPP_LLM_REQUIRE(suite, recorder.begin(MultimodalRequestStage::LanguageDecode, 80, &error));
+    clock.advance(std::chrono::milliseconds(3));
+    CPP_LLM_REQUIRE(suite, recorder.finish(MultimodalRequestStage::LanguageDecode, 90, &error));
+    CPP_LLM_CHECK(suite, near(metrics.input_pipeline_seconds(), 0.06));
+    CPP_LLM_CHECK(suite, near(metrics.request_pipeline_seconds(), 0.063));
     CPP_LLM_CHECK(suite, std::string(multimodal::multimodal_request_stage_name(
         MultimodalRequestStage::EmbeddingComposition)) == "embedding_composition");
+    CPP_LLM_CHECK(suite, std::string(multimodal::multimodal_request_stage_name(
+        MultimodalRequestStage::LanguageDecode)) == "language_decode");
 
     CPP_LLM_CHECK_THROWS(
         suite, std::out_of_range,

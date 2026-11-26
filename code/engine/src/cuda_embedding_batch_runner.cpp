@@ -4,6 +4,7 @@
 #include "cpp_llm_engine/embedding_request_executor.h"
 #include "cpp_llm_engine/model/real_llama_cuda_model.h"
 
+#include <chrono>
 #include <map>
 #include <mutex>
 #include <unordered_set>
@@ -26,6 +27,7 @@ struct CudaEmbeddingBatchRunner::Impl final {
     mutable std::map<std::pair<std::size_t, std::size_t>, std::unique_ptr<
         model::RealLlamaCudaBatchWorkspace>> prefill_workspaces;
     mutable std::size_t packed_prefill_calls = 0;
+    mutable CudaEmbeddingBatchTiming timing;
 };
 
 CudaEmbeddingBatchRunner::CudaEmbeddingBatchRunner(
@@ -60,12 +62,13 @@ bool CudaEmbeddingBatchRunner::prefill_batch(
     prepared.reserve(executors.size());
     std::vector<chapter06_generation::Logits> outputs(executors.size());
     std::lock_guard<std::mutex> lock(impl_->mutex);
+    const auto execution_started = std::chrono::steady_clock::now();
     std::size_t tokens_per_request = prompts.front().size();
     bool equal_length = tokens_per_request != 0;
     for (const auto& prompt : prompts) {
         equal_length = equal_length && prompt.size() == tokens_per_request;
     }
-    const bool use_packed = equal_length &&
+    const bool use_packed = executors.size() > 1 && equal_length &&
         impl_->prefill_path == CudaEmbeddingPrefillPath::PackedEqualLength;
     for (std::size_t index = 0; index < executors.size(); ++index) {
         auto* executor = executors[index] == nullptr ? nullptr
@@ -123,6 +126,11 @@ bool CudaEmbeddingBatchRunner::prefill_batch(
         }
         ++impl_->packed_prefill_calls;
     }
+    const double execution_seconds = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - execution_started).count();
+    ++impl_->timing.prefill_calls;
+    impl_->timing.prefill_requests += executors.size();
+    impl_->timing.prefill_seconds += execution_seconds;
     for (auto* executor : prepared) executor->commit_batched_prefill();
     *logits = std::move(outputs);
     if (error != nullptr) error->clear();
@@ -172,6 +180,7 @@ bool CudaEmbeddingBatchRunner::decode_batch(
     }
 
     std::lock_guard<std::mutex> lock(impl_->mutex);
+    const auto execution_started = std::chrono::steady_clock::now();
     auto found = impl_->workspaces.find(items.size());
     if (found == impl_->workspaces.end()) {
         auto workspace = impl_->model.create_batch_workspace(items.size(), error);
@@ -179,7 +188,15 @@ bool CudaEmbeddingBatchRunner::decode_batch(
         found = impl_->workspaces.emplace(
             items.size(), std::move(workspace)).first;
     }
-    return impl_->model.decode_batch(items, found->second.get(), logits, error);
+    const bool decoded = impl_->model.decode_batch(
+        items, found->second.get(), logits, error);
+    if (decoded) {
+        ++impl_->timing.decode_calls;
+        impl_->timing.decode_requests += executors.size();
+        impl_->timing.decode_seconds += std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - execution_started).count();
+    }
+    return decoded;
 }
 
 std::size_t CudaEmbeddingBatchRunner::workspace_count() const {
@@ -198,6 +215,12 @@ std::size_t CudaEmbeddingBatchRunner::packed_prefill_count() const {
     if (impl_ == nullptr) return 0;
     std::lock_guard<std::mutex> lock(impl_->mutex);
     return impl_->packed_prefill_calls;
+}
+
+CudaEmbeddingBatchTiming CudaEmbeddingBatchRunner::timing() const {
+    if (impl_ == nullptr) return {};
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->timing;
 }
 
 }  // namespace cpp_llm_engine

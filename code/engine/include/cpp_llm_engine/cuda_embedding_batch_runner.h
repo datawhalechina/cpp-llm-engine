@@ -20,6 +20,15 @@ enum class CudaEmbeddingPrefillPath {
     PackedEqualLength,
 };
 
+struct CudaEmbeddingBatchTiming final {
+    std::size_t prefill_calls = 0;
+    std::size_t prefill_requests = 0;
+    double prefill_seconds = 0.0;
+    std::size_t decode_calls = 0;
+    std::size_t decode_requests = 0;
+    double decode_seconds = 0.0;
+};
+
 class CudaEmbeddingBatchRunner final
     : public chapter06_generation::ExecutorBatchRunner {
 public:
@@ -56,6 +65,7 @@ public:
     std::size_t workspace_count() const;
     std::size_t prefill_workspace_count() const;
     std::size_t packed_prefill_count() const;
+    CudaEmbeddingBatchTiming timing() const;
 
 private:
     struct Impl;
