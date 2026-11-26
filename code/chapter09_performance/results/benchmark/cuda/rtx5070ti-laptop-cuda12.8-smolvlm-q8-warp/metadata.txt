@@ -1,0 +1,15 @@
+experiment=smolvlm-cuda-q8-warp-ab
+workload=fixed image and question with four generated tokens per request
+device=NVIDIA GeForce RTX 5070 Ti Laptop GPU
+cuda=12.8
+batches=1,2,4
+iterations=2
+order=adaptive-first,q8-warp-first
+baseline=adaptive Q8_0 256-thread tile 1/2/4
+candidate=Q8_0 single-warp tile 1/2/4/8
+correctness=CPU/CUDA token match, service lifecycle, request isolation
+model_asset=SmolVLM-500M-Instruct-Q8_0.gguf
+mmproj_asset=mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+image_asset=test-1.jpeg
+microbenchmark=2048x2048 Q8_0, batches 1/2/4/8, 100 iterations, two reverse-order runs
+decision=adopt q8-warp for the SmolVLM vision entry point; keep adaptive as the explicit baseline

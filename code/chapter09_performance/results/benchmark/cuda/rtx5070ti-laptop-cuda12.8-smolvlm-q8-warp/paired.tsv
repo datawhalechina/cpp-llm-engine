@@ -1,0 +1,13 @@
+run	path	batch	vision_ms	end_to_end_ms	cpu_cuda_match	service_metrics_match
+1	adaptive	1	818.155299	1076.342203	true	true
+1	q8-warp	1	363.41631	631.799894	true	true
+1	adaptive	2	1612.42101	2062.712266	true	true
+1	q8-warp	2	885.504607	1298.392534	true	true
+1	adaptive	4	3340.279868	4155.730216	true	true
+1	q8-warp	4	1677.538399	2468.853124	true	true
+2	q8-warp	1	352.829346	608.770985	true	true
+2	adaptive	1	856.262234	1109.001208	true	true
+2	q8-warp	2	878.153495	1309.376924	true	true
+2	adaptive	2	1565.872557	2010.34898	true	true
+2	q8-warp	4	1636.331293	2437.212888	true	true
+2	adaptive	4	3072.468867	3842.276144	true	true

@@ -1,0 +1,15 @@
+experiment=smolvlm-cuda-service-pipeline-profile
+workload=fixed image, question and four generated tokens per request
+device=NVIDIA GeForce RTX 5070 Ti Laptop GPU
+cuda=12.8
+batches=1,4
+capture_range=HTTP preparation through generation completion
+vision_gemv_path=q8-warp
+model_asset=SmolVLM-500M-Instruct-Q8_0.gguf
+mmproj_asset=mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+image_asset=test-1.jpeg
+profiler=Nsight Systems
+correctness=PASS
+finding=batch 4 kernel time is split across vision q8 warp 36.2 percent, language generic q8 29.9 percent, and vision attention 32.2 percent
+decision=the Q8 warp candidate moved the hotspot as expected; preserve the real-service A/B as the adoption decision
+NVIDIA Nsight Systems version 2024.6.2.225-246235244400v0

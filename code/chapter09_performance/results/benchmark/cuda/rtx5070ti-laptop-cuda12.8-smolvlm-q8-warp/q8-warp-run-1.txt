@@ -1,0 +1,4 @@
+format=Q8_0 path=q8-warp batch=1 rows=2048 cols=2048 iterations=100 mean_ms=0.0123574 speedup_vs_repeated_single=1 max_error=0
+format=Q8_0 path=q8-warp batch=2 rows=2048 cols=2048 iterations=100 mean_ms=0.0144126 speedup_vs_repeated_single=1.7148 max_error=0
+format=Q8_0 path=q8-warp batch=4 rows=2048 cols=2048 iterations=100 mean_ms=0.0270333 speedup_vs_repeated_single=1.82847 max_error=0
+format=Q8_0 path=q8-warp batch=8 rows=2048 cols=2048 iterations=100 mean_ms=0.0452015 speedup_vs_repeated_single=2.18707 max_error=0

@@ -1,0 +1,4 @@
+batch	adaptive_vision_ms	q8_warp_vision_ms	vision_ratio	adaptive_end_to_end_ms	q8_warp_end_to_end_ms	end_to_end_ratio
+1	837.209	358.123	0.428	1092.672	620.285	0.568
+2	1589.147	881.829	0.555	2036.531	1303.885	0.640
+4	3206.374	1656.935	0.517	3999.003	2453.033	0.613
