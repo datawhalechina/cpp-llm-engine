@@ -1,4 +1,4 @@
-# 10.10 对照生产推理服务架构
+# 10.8 对照生产推理服务架构
 
 教学 `ServiceCore` 展示一个进程内的请求生命周期。生产框架保留相似对象，同时增加多进程工作进程、完整 API、分布式缓存、租户策略和故障恢复。
 
@@ -6,14 +6,15 @@
 
 | 教学对象 | llama.cpp server | vLLM | SGLang |
 | --- | --- | --- | --- |
-| Transport/Adapter | endpoint 与 server context | OpenAI API server | HTTP server/tokenizer manager |
+| Transport | HTTP server 与连接写回 | API server 的 ASGI server | HTTP server |
+| Adapter 与输入处理 | endpoint、tokenization | OpenAI API server 的协议、分词和媒体加载 | TokenizerManager |
 | admission/waiting | slot 分配与状态 | EngineCore request | Scheduler request |
 | Chapter08 Scheduler | slot 推进 | V1 Scheduler | SRT Scheduler |
 | Executor/Context | model/context | worker/model runner | model worker |
 | K/V 所有权 | context KV | KV cache manager | radix/prefix cache |
 | metrics | timings/server metrics | serving metrics | scheduler/server metrics |
 
-Python 服务常用 FastAPI 或 Starlette 定义路由、解析请求并输出流式事件；它们对应本章的 Transport/Adapter，而不是 `ServiceCore`、Scheduler 或模型 Executor。vLLM、SGLang 等项目会把这类协议层连接到独立推理引擎，职责边界与本教程的 `HttpAdapter → ServiceCore → Chapter08 Scheduler` 相同。
+Python 服务常用 FastAPI 或 Starlette 定义路由、解析请求并输出流式事件，对应本章的 Adapter；Uvicorn、Hypercorn 等 ASGI Server 承担监听、连接和字节传输，对应 Transport。vLLM 的 API Server 还负责分词与多模态媒体加载，再把请求发送给包含 Scheduler 和 K/V 管理器的 Engine Core；SGLang 使用 TokenizerManager 连接 HTTP 请求、Scheduler 与 DetokenizerManager。它们都把协议输入、请求调度和模型执行分层，但进程边界与本教程的单进程结构不同。
 
 ## 教学实现与生产实现
 

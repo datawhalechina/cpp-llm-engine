@@ -29,11 +29,13 @@
     -> 预热与测量
 ```
 
-`CHAPTER09_CUDA_EXPERIMENT_ID` 这类环境变量只标记实验身份，不能选择 kernel。Attention A/B 入口支持 `--attention-path compare|three-stage|fused-online`；量化 GEMV 矩阵用 `--batch`、`--format` 和 `--iterations` 选择负载。EXP-GPU-14 通过正确性和 NCU 门禁后，固定 4 行与自适应 tile 才进入 `--path fixed-four|adaptive`；真实模型入口再用 `--gemv-path` 接收相同策略。失败候选仍只保留为证据，不进入运行期枚举。
+`CHAPTER09_CUDA_EXPERIMENT_ID` 这类环境变量只标记实验身份，不能选择计算核或实现路径。实现参数应转换为枚举，例如 `--attention-path three-stage|fused-online`；负载参数用 `--batch`、`--context` 或 `--iterations` 表示。程序打印最终生效值，结果文件同时记录参数，避免命令与证据描述不同。
 
-脚本末尾的 `PASS` 只能说明执行完成，不能代替性能结论。自动决策文件分别保存 `execution_status`、`correctness` 和 `decision`：前两项通过后，比较器才按主指标与保护指标给出 `KEEP`、`REJECT` 或 `INCONCLUSIVE`。原始样本、策略阈值和每轮变化率必须与决策一起落盘。
+脚本末尾的 `PASS` 只能说明执行完成，不能代替性能结论。统一比较器分别检查记录有效性、可比性、主指标和保护指标，最终给出 `KEEP`、`REJECT`、`NOT_COMPARABLE` 或 `INVALID`。原始样本、策略阈值和每轮变化率必须与决策一起落盘。
 
-单点 A/B 决定候选是否值得保留，矩阵实验再检查结论的适用范围。矩阵应先固定较小组合并保留控制组：Adaptive 在 batch=1/2 选择较小 tile，在 batch=4/8 与固定路径使用相同的 4 行 kernel；如果控制组也出现持续大幅差异，应先检查时钟、温度和执行顺序，而不是把差异归因于 kernel。
+部分专项脚本会先输出 `INCONCLUSIVE`，表示反向顺序或独立进程的收益方向不稳定。这是“证据还不足”的实验状态，不属于统一比较器的四态结果；修正测量条件或增加样本后，再生成可进入回归检查的统一决策记录。
+
+单点 A/B 决定候选是否值得保留，矩阵实验再检查结论的适用范围。矩阵应包含至少一个两条路径执行相同实现的控制组；控制组也出现持续大幅差异时，先检查时钟、温度和执行顺序，再解释候选实现。
 
 ## CPU 与 GPU 需要固定的环境
 
@@ -47,18 +49,6 @@
 | 内存 | 权重与 K/V 常驻量 | Host/Device 拷贝和显存峰值 |
 
 统一 evidence v2 会保存并比较硬件名称和主机逻辑并发数，防止两台不同机器仅因都写了 `device=cpu` 而进入同一结论。线程数、亲和性、频率、驱动和功耗状态仍需由实验入口固定并写入实验说明；当前比较器不会替代操作系统或设备级控制。
-
-## 复用已有实验结果
-
-保留每轮样本的已有结果可以转换为统一证据；只有均值或 P50 的文件继续作为历史参考。Chapter07 的教学性能基准和真实批次结果包含 `samples`，可以通过导入器转换：
-
-```bash
-node code/chapter09_performance/scripts/import_legacy_evidence.mjs \
-  --input code/chapter09_performance/legacy/chapter07_benchmark/results/tinyllama_real_batch_scalar.json \
-  --output-dir /tmp/chapter09-evidence
-```
-
-新的服务性能基准按轮保存预填充、解码、端到端时间、首词元延迟、吞吐和正确性。升级旧基线时使用原负载重新测量，聚合值不能反向生成原始样本。
 
 ## 验证实验入口
 

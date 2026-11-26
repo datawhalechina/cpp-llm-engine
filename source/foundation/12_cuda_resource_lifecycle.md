@@ -28,7 +28,7 @@ Host input -> H2D -> Kernel -> D2H -> Host output
 
 ## 验证与练习
 
-先完成 [`FQ20 Device Pipeline`](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/problems/fq20_device_pipeline/README.md)，用 CPU 状态机固定 H2D、Kernel、D2H 和 workspace 复用语义。真实 CUDA 验证运行：
+先完成 [`FQ20 Device Pipeline`](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/problems/fq20_device_pipeline/README.md)，用 CPU 状态机固定 H2D、Kernel、D2H 和 Workspace 复用语义。学习批量内存传输时，可继续完成 [`FQ23 Memory Pipeline`](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/problems/fq23_memory_pipeline/README.md) 的 CUDA 选做部分，用 Pinned Memory、异步 H2D 和 Event 保护复用槽位。真实 CUDA 验证运行：
 
 ```bash
 CUDA_HOME=/usr/local/cuda-12.8 bash code/cuda/scripts/run.sh

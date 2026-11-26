@@ -31,6 +31,13 @@
 | 执行上下文 | Execution Context | 持有请求状态或设备 stream、handle、workspace 的执行对象 | Chapter06、GPU 路线 | [F-KV-01](./formulas.md#f-kv-01) |
 | 主机内存 | host memory | CPU 可直接访问的内存；GPU kernel 通常不能把普通 host pointer 当作 device pointer 使用 | Foundation CUDA、GPU 路线 | - |
 | 设备内存 | device memory | GPU kernel 可访问、由设备 allocator 管理的内存 | Foundation CUDA、GPU 路线 | [F-CUDA-01](./formulas.md#f-cuda-01) |
+| 主机到设备传输 | Host-to-Device, H2D | 把数据从主机内存复制到设备内存 | Foundation F12、Chapter09 | [F-CUDA-01](./formulas.md#f-cuda-01) |
+| 设备间传输 | Device-to-Device, D2D | 在同一设备或可访问设备内存之间复制数据 | Foundation F12、Chapter09 | [F-CUDA-01](./formulas.md#f-cuda-01) |
+| 可分页主机内存 | pageable memory | 操作系统可以换页的普通主机内存；异步设备传输可能先将它复制到暂存缓冲区 | Foundation F12、Chapter09 | [F-CUDA-01](./formulas.md#f-cuda-01) |
+| 固定页主机内存 | pinned memory, page-locked memory | 页不会被操作系统换出的主机内存，可用于稳定的异步 Host/Device 传输 | Foundation F12、Chapter09 | [F-CUDA-01](./formulas.md#f-cuda-01) |
+| 暂存搬运 | staging | 目标内存不能直接参与传输时，先经过中间缓冲区的搬运过程 | Chapter09 | - |
+| 环形缓冲区 | ring buffer | 按固定顺序循环复用多个槽位，并用状态或完成事件防止覆盖未消费数据 | Foundation F10、Chapter09 | - |
+| 计算分块 | tile | 一个线程块、Warp 或局部循环负责处理的数据区域 | Chapter05、09 | [F-LINEAR-01](./formulas.md#f-linear-01) |
 | CUDA 流 | CUDA stream | 保持队列内顺序、允许不同队列并发的异步 GPU 工作序列 | Foundation F12、GPU 路线 | [F-CUDA-01](./formulas.md#f-cuda-01) |
 | CUDA 事件 | CUDA event | 记录 stream 进度并用于依赖同步或设备侧计时的对象 | Foundation F12、GPU 路线 | - |
 | CUDA 运行时 | CUDA Runtime | 为设备发现、内存管理、计算核启动和错误处理提供 API 与动态库的 CUDA 软件层；它不是 Chapter06 的生成运行时类 | [Foundation CUDA 环境](../foundation/03_cuda_environment_basics.md) | - |
@@ -59,8 +66,8 @@
 | 张量索引 | tensor index | 记录权重名称、shape、dtype 和 payload offset 的目录 | Chapter01 | [F-LOAD-01](./formulas.md#f-load-01) |
 | 数据对齐 | alignment | 让 payload 起始位置满足固定字节倍数，便于映射和设备访问 | Chapter01 | [F-LOAD-01](./formulas.md#f-load-01) |
 | 矩阵乘法 | MatMul | 将 `[M,K]` 与 `[K,N]` 相乘得到 `[M,N]` | Chapter03 | [F-LINEAR-01](./formulas.md#f-linear-01) |
-| 通用矩阵向量乘法 | General Matrix-Vector Multiplication, GEMV | 矩阵与一个向量相乘；LLM 单 token Decode 的 Linear 常呈现为该形状 | [Chapter03 MatMul 设计](../chapter03_matmul/02_matmul_design.md) | [F-LINEAR-01](./formulas.md#f-linear-01) |
-| 通用矩阵矩阵乘法 | General Matrix-Matrix Multiplication, GEMM | 两个矩阵相乘；LLM Prefill 或较大 batch 的 Linear 通常采用该形状 | [Chapter03 MatMul 设计](../chapter03_matmul/02_matmul_design.md) | [F-LINEAR-01](./formulas.md#f-linear-01) |
+| 通用矩阵向量乘法 | General Matrix-Vector Multiplication, GEMV | 矩阵与一个向量相乘；LLM 单 token Decode 的 Linear 常呈现为该形状 | [Chapter03 GEMV 与 GEMM](../chapter03_matmul/04_gemv_gemm.md) | [F-LINEAR-01](./formulas.md#f-linear-01) |
+| 通用矩阵矩阵乘法 | General Matrix-Matrix Multiplication, GEMM | 两个矩阵相乘；LLM Prefill 或较大 batch 的 Linear 通常采用该形状 | [Chapter03 GEMV 与 GEMM](../chapter03_matmul/04_gemv_gemm.md) | [F-LINEAR-01](./formulas.md#f-linear-01) |
 | 线性层 | Linear | MatMul 加可选 bias 的模型层 | Chapter03-04 | [F-LINEAR-01](./formulas.md#f-linear-01) |
 | 注意力 | Attention | 根据 Q/K 相关性对 V 加权聚合 | Chapter04 | [F-ATTN-02](./formulas.md#f-attn-02) |
 | 多头注意力 | Multi-head Attention, MHA | 将隐藏维度拆成多个 head 分别计算 Attention，再合并回原维度 | [Chapter04 Multi-head Attention](../chapter04_attention/01_multihead_attention.md) | [F-ATTN-02](./formulas.md#f-attn-02) |

@@ -1,4 +1,4 @@
-# 09.9 把教学证据链映射到生产框架
+# 09.8 把教学证据链映射到生产框架
 
 生产框架的性能工具同样需要明确负载、指标、阶段范围、原始结果和决策。本章先用统一证据结构完成可重复实验，再通过 `reference/ecosystem` 查找容易随版本变化的命令和源码入口。
 
@@ -31,3 +31,4 @@
 | [vLLM](../../reference/ecosystem/production_frameworks.md#vllm) | 离线吞吐与在线 TTFT/ITL 如何区分负载 |
 | [SGLang](../../reference/ecosystem/production_frameworks.md#sglang) | 前缀缓存和调度变化如何进入服务 Benchmark |
 | [TensorRT-LLM](../../reference/ecosystem/production_frameworks.md#tensorrt-llm) | GPU 构建身份、Nsight 证据与端到端结果如何分层 |
+| [DeepInfer](../../reference/ecosystem/production_frameworks.md#deepinfer) | 模型阶段、异步调度和部署拓扑怎样进入同一证据链 |

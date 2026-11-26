@@ -14,9 +14,19 @@ public:
 };
 ```
 
-`MatMulOp` 实现 `compute()`。调用者传入两个 `Matrix`，得到一个新的输出 `Matrix`；CPU 循环由 `CpuReferenceMatmulBackend` 执行。选读 GPU 路线时，[`03.4`](./04_cublas_implement.md) 会把相同的矩阵形状交给设备指针和 cuBLAS。
+`MatMulOp` 实现 `compute()`。调用者传入两个 `Matrix`，得到一个新的输出 `Matrix`；CPU 循环由 `CpuReferenceMatmulBackend` 执行。选读 GPU 路线时，[`03.5`](./05_cublas_implement.md) 会把相同的矩阵形状交给设备指针和 cuBLAS。
 
-多一层调用接口会增加一个类和一次分派，但也带来两个直接收益：调用方提交相同的矩阵请求，CPU 与 CUDA 实现可以分别测试。Chapter04 采用独立的教学线性层，并复用本章的形状检查、乘加公式和数值基线。实际计算代码可以沿 `MatMulOp → 计算后端 → 计算内核` 找到。
+多一层调用接口会增加一个类和一次分派，也让形状校验与计算实现分别测试。Chapter04 采用独立的教学线性层，并复用本章的形状检查、乘加公式和数值基线。实际计算代码可以沿 `MatMulOp → 计算后端 → 计算内核` 找到。
+
+![算子、计算后端与内核分层](../assets/diagrams/chapter03-operator-backend-kernel.svg)
+
+| 层次 | 回答的问题 | 本章对象 |
+| --- | --- | --- |
+| 算子 | 输入是否合法，要提交什么计算 | `MatMulOp`、`tensor_matmul_adapter` |
+| 计算后端 | 在哪类设备上执行，如何返回状态 | `CpuReferenceMatmulBackend`、cuBLAS 扩展 |
+| 计算内核 | 怎样遍历地址并完成乘加 | CPU 三重循环、`cublasSgemm` |
+
+CPU 路径把 `MatmulRequest` 交给核心 `MatmulBackend` 接口。CUDA 路径复用 `M、N、K` 和结果语义，但通过独立接口显式接收设备指针与 CUDA 流。这里复用的是计算约定，不是同一个执行对象。
 
 ## Matrix 怎样连接 Chapter02 的视图
 

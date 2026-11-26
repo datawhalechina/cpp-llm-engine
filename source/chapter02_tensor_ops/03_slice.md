@@ -1,4 +1,4 @@
-# 02.3 切片
+# 02.3 切片与偏移
 
 `slice` 从已有张量中选择局部窗口。它与 `reshape` 的区别是：变形重新解释整个窗口，切片改变窗口起点和范围。
 
@@ -15,34 +15,33 @@ new_shape[axis] = count;
 
 `try_slice` 和 `try_transpose` 同样允许输出参数指向源张量。实现先完成范围检查和新视图构造，成功后再替换；失败不会清空原对象。
 
-## 从视图导出非拥有引用
+## 实现怎样保护范围和原对象
 
-<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter02_tensor_ops/src/tensor.cpp"><code>tensor.cpp</code></a> 中的 `try_slice()` 分别检查起点、长度、范围和地址计算溢出。`contract()` 将结果导出为：
-
-```text
-shape + strides + storage_offset_elements
-      + storage_bytes + dtype + device
-```
-
-`TensorContract` 描述布局。`view_ref()` 再把存储基址与布局组合为只读的非拥有 `TensorViewRef`；需要让算子写入已有存储时，`mutable_view_ref()` 返回对应的 `MutableTensorViewRef`：
+<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter02_tensor_ops/src/tensor.cpp"><code>tensor.cpp</code></a> 中的 `try_slice()` 分别检查起点、长度、范围和地址计算溢出，处理顺序为：
 
 ```text
-只读输入：const 存储基址 + shape/stride/offset/dtype/device
-可写输出：      存储基址 + shape/stride/offset/dtype/device
+父视图 shape/stride/offset
+      -> 检查 axis/start/count
+      -> 计算子视图 shape/offset
+      -> 成功后提交输出
 ```
 
-两种引用都借用存储地址，引用有效期由原张量或其他共享视图保证。可写引用可以转成只读引用；只读引用保持只读权限。Chapter03 使用这些公共引用检查连续行优先布局，并根据偏移找到当前视图的第一个元素。
+输出参数可以指向源对象。实现先在临时对象中完成检查和子视图构造，成功后再替换；轴无效、范围越界或地址溢出时，原视图保持不变。这让调用者可以安全地连续缩小窗口，而不用在每一步复制备份。
 
-## 需要连续内存时显式物化
+## 子视图怎样共享存储
 
-跨行切片会保留父张量的行步长，例如 `shape=[2,2]`、`stride=[3,1]`。两个逻辑行之间存在未选中的元素，交给连续行优先的矩阵乘法算子前需要先转换布局。
+切片结果仍是拥有共享存储句柄的 `Tensor`。父对象销毁后，只要子视图仍然存在，底层元素就继续存活。切片修改共享范围内的元素时，父张量和其他重叠视图可以观察到同一变化。
 
-`contiguous()` 按逻辑索引顺序复制到新存储，并把布局规范化为 `offset=0` 和连续步长；二维 `[rows,cols]` 的结果是 `[cols,1]`。如果源视图已经连续，该函数直接复用原存储。连续化由调用者显式执行，代码中可以直接看到复制位置和成本。
+```text
+父张量 [2,3]，stride=[3,1]
+  └─ 选择两行中的后两列
+     子视图 shape=[2,2]，stride=[3,1]，offset=1
+```
 
-`data()` 为状态正常且连续的视图返回当前首元素指针，非连续视图返回空指针。跨章算子通常使用 `view_ref()` 读取输入，用 `mutable_view_ref()` 接收输出，从而同时携带存储基址与布局信息。下图用同一组元素对比共享引用和显式复制，橙色路径表示分配新存储。
+跨行切片保留父张量的行步长，因此逻辑元素之间可能夹着未选中的存储位置。下图先展示共享窗口；下一节再判断算子能否直接读取该布局，或是否需要物化为连续存储。
 
 ![张量视图共享存储与显式连续化](../assets/diagrams/chapter02-view-materialization.svg)
 
 ## 验证与衔接
 
-运行 `bash code/chapter02_tensor_ops/scripts/run.sh`，确认子视图读取正确元素、共享父存储，并确认非连续视图物化后改用独立的连续存储。[`单元测试`](./04_unit_tests.md) 将这些行为固定为回归条件。
+运行 `bash code/chapter02_tensor_ops/scripts/run.sh`，确认子视图的形状、步长和偏移正确，修改共享元素后父张量能观察到变化，失败切片保留原视图。[`执行布局与内存复用`](./04_memory_layout_and_reuse.md) 接着把视图交给算子，并比较零拷贝、显式物化和 Workspace。

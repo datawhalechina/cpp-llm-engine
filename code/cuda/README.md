@@ -25,7 +25,7 @@
 | `quantized_dequantize_backend.h/.cu` | 六种 packed 格式到 Float32 workspace 的 CUDA 解码 |
 | `quantized_gemv_backend.h/.cu` | 六种 packed 格式的解码、点积与行归约融合 |
 | `moe_router_backend.h/.cu` | 批量 Router 点积、全专家 Softmax、稳定 Top-K 与紧凑路由输出 |
-| `row_dispatch_backend.h/.cu` | 索引行收集、加权散回与视觉空间合并数据重排 |
+| `row_dispatch_backend.h/.cu` | 批量行打包/拆包、索引收集、加权散回与视觉空间合并 |
 | `vision_elementwise_backend.h/.cu` | 视觉 Block 使用的标准 LayerNorm、bias 广播与 GELU |
 | `vision_attention_backend.h/.cu` | 固定长度图片序列的 packed 双向注意力与 batch 隔离 |
 | `cuda_quantized_linear_test.cu` | CPU reference、融合 GEMV、批量回退、错误路径和固定负载计时 |
@@ -99,7 +99,9 @@
 
 `CudaQuantizedMatrix` 保存 packed Q2_K/Q3_K/Q4_K/Q6_K/Q8_0/IQ4_NL 权重。单 token 的 `quantized_linear()` 由一个 CUDA block 负责一个输出行，在同一 kernel 内解码、乘加和归约，不创建完整 Float32 权重矩阵。Warp 内使用 shuffle，8 个 Warp 的部分和再由首个 Warp 合并。`quantized_linear_batch()` 接收 `[B,K]` 输入和 `[N,K]` 权重，把最多 4 个输入行组成一个 tile；同一线程解码一次权重后更新多行累加器，直接生成 `[B,N]`。该路径面向教学中的小批量 Decode，更大的 tile 需要继续核对寄存器压力和占用率。DeepSeek 的 K/V-B 在模型加载阶段反量化一次，供压缩 MLA 重复读取；该权重属于模型，不随请求复制。
 
-Q2_K、Q3_K 与 Q4_K/Q6_K 的通用路径使用 256 线程映射一个 256 元素超块。Q8_0 和 IQ4_NL 每个 block 只有 32 个元素；Q8_0 按 block scale 解码有符号 8-bit 值，IQ4_NL 用单 Warp 查非线性码表。量化 Linear 走融合解码与乘加，embedding lookup 则只反量化指定行；两条路径共享格式契约，但需要分别测试。`Adaptive`、`AdaptiveIq4Warp` 和 `AdaptiveBlockWarp` 分别保留通用、仅 IQ4_NL、Q2_K 加 IQ4_NL 的回归基线；`AdaptiveAllWarp` 再加入 Q3_K。测试覆盖单向量、批量输入和 Q4_K、Q8_0、IQ4_NL embedding 行读取，并与 Chapter05 CPU reference 逐项对照。
+Q2_K、Q3_K 与 Q4_K/Q6_K 的通用路径使用 256 线程映射一个 256 元素超块。Q8_0 和 IQ4_NL 每个 block 只有 32 个元素；Q8_0 按 block scale 解码有符号 8-bit 值，IQ4_NL 用单 Warp 查非线性码表。量化 Linear 走融合解码与乘加，embedding lookup 则只反量化指定行；两条路径共享格式契约，但需要分别测试。`Adaptive`、`AdaptiveIq4Warp` 和 `AdaptiveBlockWarp` 分别保留通用、仅 IQ4_NL、Q2_K 加 IQ4_NL 的回归基线；`AdaptiveAllWarp` 再加入 Q3_K。`AdaptiveQ8Warp` 让一个 Warp 覆盖一个 Q8_0 block，并按 batch 选择 `1/2/4/8` 行 tile。测试覆盖单向量、批量输入和 Q4_K、Q8_0、IQ4_NL embedding 行读取，并与 Chapter05 CPU reference 逐项对照。
+
+Q8_0 的通用 256 线程路径在每个 32 元素 block 中只有首个 Warp 解码权重，其余 Warp 主要参与归约。单 Warp 路径删除了这些空线程，并让最多 8 行输入共享一次权重解码。`2048x2048` 微基准中，batch 8 从约 `0.148 ms` 降到 `0.045 ms`；SmolVLM batch 1/2/4 配对实验中，视觉阶段降至基线的约 `42.8%/55.5%/51.7%`。通用 `CudaExecutionContext` 仍默认 `Adaptive`，SmolVLM 视觉入口根据 EXP-MM-CUDA-03 显式选择 `AdaptiveQ8Warp`。
 
 EXP-GPU-22 在通用路径上定位到 IQ4_NL batch=1 约 `80%` 的 barrier stall；Q2_K 的主要等待则来自 L1TEX scoreboard，两者不能共用同一个优化判断。EXP-GPU-23～26 依次证明 IQ4_NL 与 Q2_K 单 Warp 能改善微基准和完整模型。EXP-GPU-27 对默认路径重新剖析后，尚未专门优化的 Q3_K 已占长度 32/128 Kernel 时间的约 `13.8%/18.1%`。EXP-GPU-28 将 Q3_K batch 1 的执行指令约从 `10.29M` 降至 `6.52M`，Warp cycles 从 `21.94` 降至 `15.02`；EXP-GPU-29 在完整 Prefill 中复测，长度 32/128 分别改善约 `8.9%/6.5%`，最大 logits 误差不超过 `3.72e-5`。DeepSeek Factory 因此默认使用 `AdaptiveAllWarp`，其余枚举值继续作为逐格式回归基线。
 
@@ -171,7 +173,7 @@ Engine 的 CUDA Factory 用 `PrefixBlockStore` 把同一 `RadixPrefixCache` 算�
 
 Llama Decoder 使用独立的 RMSNorm 与 SwiGLU CUDA kernel，Residual 继续复用 Vector Add。单向量 RMSNorm 用一个 block 分段归约；批量 RMSNorm 把连续 `[...,D]` 的前导维展平成独立行，每行一个 block 并共享同一 `[D]` 权重。因此原有 `[B,D]` 和 Qwen3 Q/K 使用的 `[B,H,D]` 走同一个 kernel。SwiGLU 与 Residual 本身按总元素数执行，可直接处理连续批量 Tensor。测试覆盖非整除宽度 257、TinyLlama hidden size 2048、Qwen3 head size 128 和多行 CPU golden，这些算子已由下一节的 `CudaDecoderLayer` 组装成合成单层 Decoder。
 
-`CudaExecutionContext::pack_rows()` 与 `unpack_rows()` 在设备内把多个请求的 `[D]` Tensor 和 `[B,D]` 批量 Tensor 相互转换。接口先完成全部 shape 检查再排入 D2D copy；调用方必须先保证各请求 stream 的源数据已经完成。它为共享 RMSNorm/Linear 提供数据交接，不负责请求调度、K/V 所有权或失败回滚。模型创建 Batch Workspace 时按最大上下文预留三阶段 Attention score 和页表临时空间，避免 Decode 位置增长触发逐步扩容。
+`CudaExecutionContext::pack_rows()` 与 `unpack_rows()` 在设备内把多个请求的 `[D]` Tensor 和 `[B,D]` 批量 Tensor 相互转换。首版为每行提交一次 D2D；当前实现把行地址组成设备指针表，再由单个批量 Kernel 完成一次打包或拆包。相同行集合的指针表随 `CudaExecutionContext` 持久复用，避免每层重复上传元数据。接口先完成全部 shape 检查；调用方必须先保证各请求 stream 的源数据已经完成。它为共享 RMSNorm/Linear 提供数据交接，不负责请求调度、K/V 所有权或失败回滚。模型创建 Batch Workspace 时按最大上下文预留三阶段 Attention score 和页表临时空间，避免 Decode 位置增长触发逐步扩容。
 
 ## 合成单层 Decoder
 

@@ -13,7 +13,7 @@
 | 学习线 | 本章怎样学习 | 可验证产物 |
 | --- | --- | --- |
 | A 测量 | 从正确性闸门进入固定负载，记录样本并聚合指标 | 可复现的测量记录 |
-| B 归因与决策 | 从阶段耗时进入热点分析，再做单变量 A/B | 可比较的实验记录与 KEEP/REJECT 结论 |
+| B 归因与决策 | 从阶段耗时进入热点分析，再做单变量 A/B | 可比较的实验记录与四态决策 |
 | G GPU 坐标 | 沿用证据身份，分别记录 Nsight 热点和真实端到端 A/B | 融合量化 GEMV 剖析、Attention 预填充/解码样本与默认路径决策 |
 | M 多模态坐标 | 固定图片、预处理和文本输入后，分开记录视觉阶段与语言阶段 | CPU 动态图片服务基准；CUDA 图文生成、服务与双请求解码组批正确性证据 |
 
@@ -23,7 +23,7 @@
 | 墙钟时间（wall-clock time） | 从入口到结果可用按真实时钟经过的时间 | [`09.3 指标`](./03_metrics.md) |
 | 首词元延迟（TTFT） | 从请求进入到第一个输出词元可用的时间 | [`09.3 指标`](./03_metrics.md) |
 | 词元间延迟（ITL） | 流式生成中相邻输出词元之间的时间 | [`09.3 指标`](./03_metrics.md) |
-| 性能剖析（Profiling） | 把总耗时拆到阶段、函数或 Kernel | [`09.5 工具顺序`](./05_profiling_tools.md) |
+| 性能剖析（Profiling） | 把总耗时拆到阶段、函数或计算核 | [`09.4 工具顺序`](./04_profiling_tools.md) |
 
 ![Chapter 09 主图：从正确性闸门到性能决策](../../assets/diagrams/chapter09-performance.svg)
 
@@ -36,15 +36,10 @@ Chapter09 从请求调用链之外观察各阶段；它与运行对象的关系�
 | 顺序 | 路线 | 页面 | 先看源码 | 读完后应得到什么 |
 | --- | --- | --- | --- | --- |
 | 1 | A | [`09.1 正确性与负载`](./01_correctness_workload.md)、[`09.2 实验入口`](./02_benchmark_setup.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/src/evidence_record.cpp"><code>evidence_record.cpp</code></a> | 哪些条件必须固定，错误结果为何不能进入性能比较 |
-| 2 | A | [`09.3 指标`](./03_metrics.md)、[`09.4 统计与记录`](./04_statistics_schema.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/src/statistics.cpp"><code>statistics.cpp</code></a> | 原始样本怎样变成可复查的聚合结果 |
-| 3 | B | [`09.5 工具顺序`](./05_profiling_tools.md)、[`09.6 热点归因`](./06_hotspot_attribution.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/engine/scripts/run_real_decoder_profile.sh"><code>run_real_decoder_profile.sh</code></a> | 应该先看总量、阶段、函数还是 Kernel |
-| 4 | B | [`09.7 单变量 A/B`](./07_ab_experiment.md)、[`09.8 决策与回归`](./08_decision_regression.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/src/comparison.cpp"><code>comparison.cpp</code></a> | 如何判断两次实验可比并形成保留或回退结论 |
-| 5 | G | [`GPU 实验资产`](../../reference/experiment_assets.md#exp-gpu-02) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/scripts/run_cuda_profile.sh"><code>run_cuda_profile.sh</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/scripts/run_cuda_attention_ab.sh"><code>run_cuda_attention_ab.sh</code></a> | 计算核剖析为什么不能替代真实预填充/解码 A/B 决策 |
-| 6 | G | [`自适应 GEMV 决策`](../../reference/experiment_assets.md#exp-gpu-14) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/scripts/run_cuda_adaptive_gemv_ab.sh"><code>局部原因</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/scripts/run_cuda_adaptive_gemv_runtime_ab.sh"><code>真实 Decode</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/scripts/run_cuda_adaptive_gemv_runtime_matrix.sh"><code>范围矩阵</code></a> | 局部优化怎样经过端到端决策和适用范围验证后进入默认路径 |
-| 7 | B/MoE | [`MoE 分组实验`](../../reference/experiment_assets.md#exp-cpu-13) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/scripts/run_qwen15_moe_grouped_batch_ab.sh"><code>run_qwen15_moe_grouped_batch_ab.sh</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/scripts/run_deepseek2_moe_batch_runtime_ab.sh"><code>DeepSeek Runtime A/B</code></a> | 怎样从局部专家计算逐步验证完整解码、调度和服务收益 |
-| 8 | G/MoE | [`DeepSeek CUDA 分组实验`](../../reference/experiment_assets.md#exp-gpu-17) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/scripts/run_deepseek2_cuda_grouped_moe_ab.sh"><code>run_deepseek2_cuda_grouped_moe_ab.sh</code></a> | 正确的跨请求批执行为什么仍可能没有端到端收益 |
-| 9 | G/MoE | [`设备 Router 与热点复测`](../../reference/experiment_assets.md#exp-gpu-31) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/scripts/run_deepseek2_cuda_device_router_ab.sh"><code>Router A/B</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/scripts/run_deepseek2_cuda_optimized_profile.sh"><code>默认路径 profile</code></a> | 用 A/B 决定默认值，再通过热点复测确认瓶颈变化 |
-| 10 | 扩展 | [`09.9 框架对照`](./09_framework_comparison.md) | 生态卡 | 教学证据链与生产框架工具链的对应关系 |
+| 2 | A | [`09.3 指标与统计`](./03_metrics.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/src/statistics.cpp"><code>statistics.cpp</code></a> | 原始样本怎样变成可复查的聚合结果 |
+| 3 | B | [`09.4 剖析工具`](./04_profiling_tools.md)、[`09.5 热点归因`](./05_hotspot_attribution.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/engine/scripts/run_real_decoder_profile.sh"><code>run_real_decoder_profile.sh</code></a> | 应该先看总量、阶段、函数还是计算核 |
+| 4 | B | [`09.6 流水线优化`](./06_pipeline_optimization.md)、[`09.7 A/B 与决策`](./07_ab_decision.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/src/comparison.cpp"><code>comparison.cpp</code></a> | 如何减少阶段等待，并形成保留、回退或重测结论 |
+| 5 | 扩展 | [`09.8 框架对照`](./08_framework_comparison.md) | [代码实验入口](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/README.md#选择实验入口)、[实验资产](../../reference/experiment_assets.md) | 怎样把相同方法用于 CPU、CUDA、MoE 和多模态实验 |
 
 ## 验证与下一步
 

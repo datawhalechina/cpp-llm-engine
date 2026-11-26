@@ -23,8 +23,8 @@ Reference 是按问题查阅的资料区，不是 Chapter00–10 之后必须顺
 | 同一算子怎样切换 CPU 与 GPU | [CPU 主线与 GPU 扩展](./architecture.md#cpu-主线与-gpu-扩展) | [CUDA 安装与配置](../guides/setup_cuda.md) |
 | 长上下文结果异常或 K/V 没有释放 | [Chapter06 K/V 语义](../chapter06_generation/next/06_single_request_kv_semantics.md) | [Chapter07 分页缓存](../chapter07_kv_cache/next/intro.md) |
 | 多请求停滞、调度不公平或终态资源残留 | [Chapter08 调度](../chapter08_scheduling/next/intro.md) | [Chapter10 服务](../chapter10_serving/next/intro.md) |
-| 性能下降，需要定位计算、访存或同步热点 | [Chapter09 性能剖析](../chapter09_performance/next/05_profiling_tools.md) | [实验资产](./experiment_assets.md) |
-| HTTP、SSE、取消或超时行为异常 | [Chapter10 Transport](../chapter10_serving/next/04_transport.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/README.md"><code>code/chapter10_serving/README.md</code></a> |
+| 性能下降，需要定位计算、访存或同步热点 | [Chapter09 性能剖析](../chapter09_performance/next/04_profiling_tools.md) | [实验资产](./experiment_assets.md) |
+| HTTP、SSE、取消或超时行为异常 | [Chapter10 Transport](../chapter10_serving/next/03_transport_completion.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/README.md"><code>code/chapter10_serving/README.md</code></a> |
 | 一章有哪些代码、验证和实验入口 | [使用说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/USAGE.md) | [实验资产](./experiment_assets.md)、[Chapter09 正确性与负载](../chapter09_performance/next/01_correctness_workload.md)、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/testing/README.md">公共测试基础设施</a> |
 | 教学实现怎样对应成熟框架 | [系统与执行架构](./architecture.md) | [生态项目卡](./ecosystem/README.md) |
 | 想先用短代码理解执行、分页缓存和 Radix 调度 | [Tiny-VLLM](./ecosystem/teaching_projects.md#tiny-vllm)、[nano-vLLM](./ecosystem/teaching_projects.md#nano-vllm)、[Mini-SGLang](./ecosystem/teaching_projects.md#mini-sglang) | 再进入 [生产级推理框架](./ecosystem/production_frameworks.md) |

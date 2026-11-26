@@ -16,7 +16,7 @@
   </defs>
   <rect width="1280" height="620" rx="22" fill="#f8fafc"/>
   <text x="48" y="50" class="title">Chapter 03：共享形状语义，分开执行接口</text>
-  <text x="48" y="78" class="text">CPU 与 CUDA 复用 MatmulRequest 数据；主机后端和带 Stream 的 cuBLAS 接口分别执行</text>
+  <text x="48" y="78" class="text">CPU 与 CUDA 复用 MatmulRequest 指针和 M/K/N；布局、容量与设备位置由调用约定保证</text>
 
   <rect x="48" y="110" width="1184" height="116" rx="16" fill="#eff6ff" stroke="#bfdbfe"/>
   <text x="72" y="142" class="section" fill="#1d4ed8">计算语义</text>
@@ -24,9 +24,9 @@
     <rect x="116" y="160" width="218" height="48" rx="10" fill="#fff" stroke="#94a3b8"/>
     <text x="225" y="181" class="label" fill="#334155">上层模型计算</text><text x="225" y="199" class="text">Linear · QKV · FFN</text>
     <rect x="466" y="150" width="348" height="68" rx="12" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
-    <text x="640" y="178" class="label" fill="#1d4ed8">MatmulRequest</text><text x="640" y="200" class="text">A[M,K] × B[K,N] = C[M,N] · row-major · Float32</text>
+    <text x="640" y="178" class="label" fill="#1d4ed8">MatmulRequest 实际字段</text><text x="640" y="200" class="text">lhs / rhs / output 指针 · rows / inner / cols</text>
     <rect x="946" y="160" width="218" height="48" rx="10" fill="#fff" stroke="#94a3b8"/>
-    <text x="1055" y="181" class="label" fill="#334155">统一验收语义</text><text x="1055" y="199" class="text">形状 · 状态 · 数值</text>
+    <text x="1055" y="181" class="label" fill="#334155">调用约定</text><text x="1055" y="199" class="text">行优先 · Float32 · 容量 · 设备</text>
   </g>
   <path d="M334 184H466" class="arrow"/><path d="M814 184H946" class="arrow"/>
 

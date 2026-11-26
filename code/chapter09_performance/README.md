@@ -115,7 +115,7 @@ node code/chapter09_performance/scripts/import_legacy_evidence.mjs \
 
 CUDA 入口需要相应模型、CUDA Toolkit，性能剖析入口还需要 Nsight Systems 或 Nsight Compute。Profiler 附件用于解释原因，不能替代端到端 A/B 决策。已归档 CUDA 结果与默认路径结论见[实验资产登记表](../../source/reference/experiment_assets.md#多模态cuda-与正确性资产)。
 
-首次使用 `nsys` 或 `ncu` 时，先阅读 [`09.5 按问题选择性能剖析工具`](../../source/chapter09_performance/next/05_profiling_tools.md)。该节给出工具检查、报告导出、指标阅读和从计算核原因返回端到端 A/B 的完整顺序；本页只维护稳定的代码入口。
+首次使用 `nsys` 或 `ncu` 时，先阅读 [`09.4 按问题选择性能剖析工具`](../../source/chapter09_performance/next/04_profiling_tools.md)。该节给出工具检查、报告导出、指标阅读和从计算核原因返回端到端 A/B 的完整顺序；本页只维护稳定的代码入口。
 
 DeepSeek Tensor Prefill 剖析入口通过 `CHAPTER09_DEEPSEEK2_TENSOR_PREFILL_PROFILE_MLA_PATH=legacy|absorbed` 显式选择路径，默认值为 `absorbed`。结果元数据会记录该选择，避免把优化前后的 Kernel 分布混在同一结论中。
 
@@ -128,9 +128,12 @@ DeepSeek 量化 GEMV 使用两级证据。格式矩阵固定权重形状与批�
 | CPU 动态切图、视觉编码、语言生成和服务的端到端时间怎样分布 | `code/multimodal/scripts/run_real_service_benchmark.sh` | 重复样本、阶段统计、固定输出和资源释放 |
 | CUDA 视觉流水线与图文生成是否保持 CPU 语义 | `code/multimodal/scripts/run_cuda_smolvlm_context.sh ... mixed-prompt` | 完整图文序列、四词元生成和 CPU/CUDA 对照 |
 | CUDA 服务能否接收图像请求并组批 Prefill/Decode | `code/multimodal/scripts/run_cuda_smolvlm_context.sh ... mixed-service` | JSON/Base64 图片、同步/SSE、双请求组批和终态释放 |
+| 请求 batch 与文本长度怎样改变各阶段耗时 | `code/chapter09_performance/scripts/run_cuda_smolvlm_pipeline_matrix.sh` | 图片解码、预处理、视觉执行、embedding 组装、语言 Prefill、Decode；保存逐轮样本、均值、单请求耗时和视觉占比 |
+| 视觉 batch 增长时设备时间落在哪些计算核和搬运 | `code/chapter09_performance/scripts/run_cuda_smolvlm_pipeline_profile.sh` | CUDA Profiler API 限定真实服务区间；batch 1/4 显示 Q8_0 GEMV 占主导，行打包、解包与设备复制不是主要耗时 |
+| Q8_0 单 Warp 是否改善视觉执行和端到端时间 | `code/chapter09_performance/scripts/run_cuda_smolvlm_q8_warp_ab.sh` | batch 1/2/4、两轮反向顺序、CPU/CUDA 词元与服务终态；三档端到端均改善 |
 | Packed Prefill 是否优于串行 Context Prefill | `code/chapter09_performance/scripts/run_cuda_smolvlm_prefill_ab.sh` | 两个等长图文请求共同执行 Linear/FFN，Attention 保持请求级 K/V 隔离；两轮端到端均回退，因此只保留显式实验路径 |
 
-现有 CUDA 多模态证据回答正确性、组合关系、请求隔离和语言 Prefill 路径选择。视觉阶段与语言阶段仍需建立分阶段端到端性能 A/B；新增结论时应固定图片、切图数量、文本提示和输出长度，再分别记录视觉预处理、Vision Encoder、Projector、预填充与解码样本。
+阶段矩阵先固定图片和视觉网格，只改变请求 batch 与问题文本长度。它用于判断时间增长发生在视觉执行、语言 Prefill 还是 Decode；`matrix.tsv` 保留逐轮值，`summary.tsv` 给出聚合结果。RTX 5070 Ti Laptop 的矩阵与 Nsight Systems 证据把热点收敛到视觉 Q8_0 多行权重复用。随后 EXP-MM-CUDA-03 用反向顺序 A/B 验证单 Warp 候选，batch 1/2/4 的端到端比例为 `0.568/0.640/0.613`，因此 SmolVLM 视觉入口采用该路径；`adaptive` 继续作为显式基线。
 
 ## 结果目录
 
@@ -143,6 +146,18 @@ DeepSeek 量化 GEMV 使用两级证据。格式矩阵固定权重形状与批�
 | `results/legacy/` | 重构前历史结果 | 仅追溯 |
 
 默认脚本把临时结果写入 `/tmp`，仓库中的基线保持不变。归档结果的字段和登记位置见[实验资产登记表](../../source/reference/experiment_assets.md)。
+
+### 导入旧版证据
+
+保留逐轮 `samples` 的旧结果可以转换为统一证据；只有聚合值的文件继续作为历史参考：
+
+```bash
+node code/chapter09_performance/scripts/import_legacy_evidence.mjs \
+  --input code/chapter09_performance/legacy/chapter07_benchmark/results/tinyllama_real_batch_scalar.json \
+  --output-dir /tmp/chapter09-evidence
+```
+
+升级旧基线时使用原负载重新测量，聚合值不能反向生成原始样本。
 
 ## 扩展入口
 

@@ -20,7 +20,9 @@ CUDA Backend ─────┘                              │
 
 当前资产覆盖 IDEFICS3 动态切图、单张视觉 tile 预处理、mmproj schema、Float32 Patch/Position Embedding、使用真实 Q8_0 权重的 12 层 SigLIP Vision Encoder、IDEFICS3 Projector，以及图文 embedding 序列拼接。
 
-可选 CUDA 适配已覆盖 Patch/Position Embedding、SigLIP Encoder、IDEFICS3 Projector 和语言 Context 交接。`CudaSiglipEncoder` 将 12 层真实 Q8_0 packed 权重常驻设备，复用一个 workspace 和两个 hidden buffer。`CudaSmolvlmVisionPipeline` 支持单 tile 与固定网格多图片 packed batch；Linear/MLP 合并执行，双向 Attention 和空间合并保持图片边界。完整 `32×32` tile 将 1024 个 Patch 变为 64 行视觉 embedding。真实分词器产生的 24 个文本词元与这 64 行视觉向量组成 `88x960` 序列，并已通过 Chapter06 Runtime 完成四词元 CPU/CUDA 贪心生成对照。异步 Completion、SSE、JSON/Base64 图片输入、跨 HTTP 请求视觉组批和双请求语言 Prefill/Decode 组批已验证。
+可选 CUDA 适配已覆盖 Patch/Position Embedding、SigLIP Encoder、IDEFICS3 Projector 和语言 Context 交接。`CudaSiglipEncoder` 将 12 层真实 Q8_0 packed 权重常驻设备，复用一个 workspace 和两个 hidden buffer。`CudaSmolvlmVisionPipeline` 支持单 tile 与固定网格多图片 packed batch；Linear/MLP 合并执行，双向 Attention 和空间合并保持图片边界。完整 `32×32` tile 将 1024 个 Patch 变为 64 行视觉 embedding。真实分词器产生的文本词元与这 64 行视觉向量组成图文序列，并已通过 Chapter06 Runtime 完成四词元 CPU/CUDA 贪心生成对照。异步 Completion、SSE、JSON/Base64 图片输入、跨 HTTP 请求视觉组批和双请求语言 Prefill/Decode 组批已验证。
+
+视觉 Q8_0 Linear 默认使用单 Warp 路径：一个 Warp 对应 32 元素量化块，最多 8 行输入共享一次权重解码。运行脚本可用第七个参数 `adaptive` 回到 256 线程基线；检查器也接受 `--vision-gemv adaptive|q8-warp`。EXP-MM-CUDA-03 的 batch 1/2/4 配对实验中，端到端时间降至基线的约 `56.8%/64.0%/61.3%`，CPU/CUDA 词元和服务终态保持一致。
 
 | 资产 | 输入与输出 | 当前验证 |
 | --- | --- | --- |
@@ -129,7 +131,9 @@ Projector 先按 `dy -> dx -> hidden` 顺序把相邻 `4x4` 个 Encoder token �
 
 ## 请求阶段与 Runtime 衔接
 
-`MultimodalStageRecorder` 依次记录图片解码、动态切图、prompt tokenize、Vision Encoder、Projector、embedding 组装和语言模型 prefill。Vision Encoder 与 Projector 会按视觉输入重复调用，因此指标同时保留累计耗时和调用次数。
+`MultimodalStageRecorder` 依次记录图片解码、动态切图、prompt tokenize、Vision Encoder、Projector、embedding 组装、语言模型 Prefill 和 Decode。Vision Encoder、Projector 与 Decode 可在一个请求内重复调用，因此指标同时保留累计耗时和调用次数。
+
+CUDA HTTP 检查器还从真实 `CudaEmbeddingBatchRunner` 读取 Prefill/Decode 的批次数、请求数和累计时间。`--service-batch N` 显式控制并发请求数；Chapter09 的阶段矩阵使用 batch `1/2/4` 和不同文本长度采集原始样本。
 
 `peak_live_bytes` 是调用方传入的请求中间数据估算，只用于比较同一负载下的生命周期变化；它不包含模型常驻权重、分配器开销或整个进程 RSS。统一 embedding sequence 通过 Engine 的 `EmbeddingRequestExecutor` 进入 Chapter06 Runtime，图片管线不复制 Request、Scheduler、KV Cache 或采样逻辑。
 

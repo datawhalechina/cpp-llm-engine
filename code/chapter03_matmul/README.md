@@ -4,7 +4,7 @@
 
 ## 代码架构
 
-代码有两个输入入口。`MatMulOp` 接收拥有存储的教学 `Matrix`；`tensor_matmul_adapter` 接收借用 Chapter02 存储的 `TensorViewRef`。两条路径都要求 CPU、Float32、二维、连续行主序布局，并转换成借用缓冲区的 `MatmulRequest`。
+代码有两个输入入口。`MatMulOp` 接收拥有存储的教学 `Matrix`；`tensor_matmul_adapter` 接收借用 Chapter02 存储的 `TensorViewRef`。两条路径都要求 CPU、Float32、二维、连续行主序布局，并转换成借用缓冲区的 `MatmulRequest`。请求只保存 `lhs/rhs/output` 指针和 `rows/inner/cols`；布局、容量、缓冲区不重叠和指针所在设备属于调用约定。
 
 `MatMulOp` 的构造函数接收计算后端的左值引用，使后端生命周期覆盖算子调用。CPU 后端报告设备身份并分派请求，三重循环位于参考内核。算子路径先创建临时 `Matrix`，视图路径先写入临时 `vector`；后端成功后再提交输出，因此形状检查或计算失败会保留调用方原结果。
 
@@ -29,25 +29,27 @@ Chapter02 Tensor View ──> tensor_matmul_adapter ─────┘         �
 | 层次 | 代码对象 | 职责 |
 | --- | --- | --- |
 | 输入与拥有对象 | `Matrix`、Chapter02 `Tensor` | 保存教学数据或共享存储 |
-| 非拥有请求 | `TensorViewRef`、`MatmulRequest` | 描述地址、形状、布局和输出空间 |
+| 非拥有请求 | `TensorViewRef`、`MatmulRequest` | 视图描述布局与存储范围；请求保存三个指针和 `M、K、N` |
 | 算子与适配 | `MatMulOp`、`tensor_matmul_adapter` | 校验输入、构造请求、成功后提交结果 |
-| 后端 | `CpuReferenceMatmulBackend`、CUDA cuBLAS 接口 | 管理设备相关分派和状态 |
+| 后端 | `CpuReferenceMatmulBackend`、CUDA cuBLAS 扩展 | 管理各自设备接口的分派和状态 |
 | 内核或计算库 | `cpu_reference_matmul_kernel`、`cublasSgemm` | 执行实际乘加 |
 
 | 执行路径 | 内存位置 | 接口特点 | 当前用途 |
 | --- | --- | --- | --- |
 | CPU 参考实现 | 主机 | 实现核心 `MatmulBackend` | 教学主线与跨后端数值基线 |
 | CUDA cuBLAS | 设备 | 独立接口显式接收 CUDA 流 | GPU 正确性和性能基线 |
-| 自定义 CUDA 计算内核 | 设备 | 复用 `MatmulRequest` 的形状与地址 | 融合算子的扩展入口 |
+| 自定义 CUDA 计算内核 | 设备 | 复用 `MatmulRequest` 的形状语义，使用设备地址 | 融合算子的扩展入口 |
 
 ## 阅读顺序与资产
 
 先从教学数据对象和公共请求开始，再沿算子、后端、内核进入计算，最后阅读 Tensor 适配和测试。这样可以先看清数据要求，再判断每个对象为什么存在。
 
+教程正文将 PyTorch 独立复算并入 CPU 正确性验证，并用单独小节解释 Decode、Prefill 和批量执行对应的 GEMV/GEMM 形状。代码目录保持按对象职责组织，不按教程页拆分源文件。
+
 | 顺序 | 文件 | 阅读重点 | 对应验证 |
 | --- | --- | --- | --- |
 | 1 | `include/chapter03_matmul/matrix.h`、`src/matrix.cpp` | 行主序存储、二维索引和尺寸溢出 | `chapter03_matmul_test` |
-| 2 | `../core/include/cpp_llm_engine/core/matmul_contract.h` | `MatmulRequest` 的形状、缓冲区和后端接口 | `cpp_llm_engine_core_test` |
+| 2 | `../core/include/cpp_llm_engine/core/matmul_contract.h` | `MatmulRequest` 的指针、`M/K/N` 和 CPU 后端接口 | `cpp_llm_engine_core_test` |
 | 3 | `include/chapter03_matmul/matmul_op.h`、`src/matmul_op.cpp` | 形状检查、后端生命周期和成功后提交 | `chapter03_matmul_test` |
 | 4 | `src/cpu_backend.cpp`、`src/cpu_kernel.cpp` | 后端分派与三重循环参考计算 | `chapter03_matmul_test` |
 | 5 | `src/tensor_matmul_adapter.cpp` | 视图布局检查、偏移和显式连续化要求 | `chapter02_tensor_matmul_integration_test` |
@@ -71,7 +73,7 @@ bash code/chapter03_matmul/scripts/run.sh
 
 ## 扩展入口
 
-CPU 参考内核提供数值基线。cuBLAS 在独立 CUDA 构建目标中复用 `MatmulRequest` 的形状数据，并通过带 CUDA 流的接口执行；Chapter04 复用矩阵乘公式和公共张量视图，组合注意力与前馈网络。
+CPU 参考内核提供数值基线。cuBLAS 在独立 CUDA 构建目标中复用 `MatmulRequest` 的形状语义，并通过带 CUDA 流的接口执行；Chapter04 复用矩阵乘公式和公共张量视图，组合注意力与前馈网络。
 
 | 方向 | 代码位置 | 连接对象 | 验证入口 |
 | --- | --- | --- | --- |

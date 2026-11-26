@@ -1,4 +1,4 @@
-# 03.4 接入 cuBLAS 计算后端
+# 03.5 选读：接入 cuBLAS 计算后端
 
 CPU 内核按行优先读取矩阵，cuBLAS 默认按列优先解释内存。本节跟踪 `CublasMatmulBackend` 怎样交换输入矩阵和维度参数，通过复用原设备内存得到相同输出。实现和测试分别位于 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/cuda/src/cublas_matmul_backend.cpp"><code>cublas_matmul_backend.cpp</code></a> 与 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/cuda/tests/cuda_cublas_matmul_test.cu"><code>cuda_cublas_matmul_test.cu</code></a>。
 
@@ -39,3 +39,5 @@ CUDA_HOME=/usr/local/cuda-12.8 bash code/cuda/scripts/run.sh
 ```
 
 测试用 `1x1x1`、`2x3x4`、`7x5x9` 和 `31x33x17` 与 CPU 三重循环逐元素对照。固定 `256x256x256` 负载经过 1 次预热后使用 CUDA 事件记录 10 轮 SGEMM；设备到主机的数据复制和结果检查位于计时区间之外。
+
+多形状逐元素对照属于正确性证据。固定负载计时只确认 CUDA 事件和计时区间能够工作，不用于判断 CPU、cuBLAS 或自定义计算内核谁更快。正式性能结论需要使用 [`Chapter09`](../chapter09_performance/next/intro.md) 的固定环境、重复采样和配对 A/B。

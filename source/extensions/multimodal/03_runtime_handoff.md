@@ -55,4 +55,8 @@ Prompt 解析产生文本片段和图片片段。文本词元经过 Token Embedd
 
 图文嵌入、32 层 Decoder、真实 Prompt、动态切图服务和 CUDA Context 的固定结果统一查[多模态验证资产](../../reference/experiment_assets.md#多模态cuda-与正确性资产)。CUDA 路径已把 6 个前缀文本词元、64 行视觉向量和 18 个后缀文本词元组成 `88x960` 序列，并复用 Chapter06 Runtime 完成四词元 CPU/CUDA 贪心生成对照。首个词元来自 Prefill logits，后续三个词元由逐词元 Decode 推进，因此四词元生成只增加三次 Context Decode。
 
-服务验收让 Completion 与 SSE 请求先进入一次 `batch=2` 视觉流水线，再分别创建 CUDA Context。两个请求生成相同四词元并独立释放，说明 Chapter10 无需识别视觉向量即可管理多模态终态。Chapter08 随后执行一次 Prefill 组批和三次 `batch=2` CUDA Decode，请求位置与 K/V 保持隔离。等长请求的 Packed Prefill 已能共享 Linear/FFN，并为每个请求单独执行多查询 Attention；两轮端到端结果仍慢于串行 Context，因此默认路径保持串行。下一步性能交接点是减少 Q8_0 GEMV 与行重排成本，以及为不同图片网格增加分桶或填充。继续阅读 [Python 与生产框架对照](./04_framework_comparison.md)，再按[多模态六任务学习计划](../../guides/multimodal_learning_plan.md)运行验证。
+服务验收让 Completion 与 SSE 请求先进入一次 `batch=2` 视觉流水线，再分别创建 CUDA Context。两个请求生成相同四词元并独立释放，说明 Chapter10 可以沿用统一终态管理。Chapter08 随后执行一次 Prefill 组批和三次 `batch=2` CUDA Decode，请求位置与 K/V 保持隔离。等长请求的 Packed Prefill 已能共享 Linear/FFN，并为每个请求单独执行多查询 Attention；两轮端到端结果仍慢于串行 Context，因此默认路径保持串行。
+
+请求 batch 为 `1/2/4` 的阶段矩阵显示，视觉执行占端到端时间约 `72%～79%`。Nsight Systems 进一步将 batch 1/4 的计算核时间归因到 Q8_0 量化 GEMV，分别占约 `74%` 和 `82%`；batch 4 的行打包、解包计算核合计约 `1.64 ms`。定位证据见 [EXP-MM-CUDA-02](../../reference/experiment_assets.md#exp-mm-cuda-02)。
+
+视觉路径随后改用单 Warp Q8_0 内核，让最多 8 行输入共享一次权重解码。batch 1/2/4 的两轮配对中，视觉耗时降至旧路径的约 `42.8%/55.5%/51.7%`，端到端降至 `56.8%/64.0%/61.3%`，因此 SmolVLM 入口默认采用该路径并保留 `adaptive` 基线。A/B 证据见 [EXP-MM-CUDA-03](../../reference/experiment_assets.md#exp-mm-cuda-03)。不同图片网格后续通过分桶或填充组成视觉 batch。继续阅读 [Python 与生产框架对照](./04_framework_comparison.md)，再按[多模态六任务学习计划](../../guides/multimodal_learning_plan.md)运行验证。

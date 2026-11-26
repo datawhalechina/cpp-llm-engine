@@ -34,4 +34,4 @@ Profiler 用于解释时间花在哪里，Benchmark 用于比较端到端结果�
 
 ## 验证与练习
 
-完成 [`FQ21 Paired Benchmark`](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/problems/fq21_paired_benchmark/README.md)，建立预热、交替顺序、正确性门禁和中位数统计。真实模型实验、证据文件与决策规则由 Chapter09 继续展开。
+先完成 [`FQ21 Paired Benchmark`](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/problems/fq21_paired_benchmark/README.md)，建立预热、交替顺序、正确性门禁和中位数统计。再完成 [`FQ23 Memory Pipeline`](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/problems/fq23_memory_pipeline/README.md)，用分配、打包、传输调用和峰值内存解释两条路径的成本。真实模型实验、证据文件与决策规则由 Chapter09 继续展开。

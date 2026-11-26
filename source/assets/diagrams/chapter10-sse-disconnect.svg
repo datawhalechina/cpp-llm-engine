@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 650" role="img" aria-labelledby="title desc">
   <title id="title">Chapter10 SSE 写回、断连与资源释放</title>
-  <desc id="desc">HTTP Adapter 完成准入并写出 SSE headers。每个词元先由 Runtime 提交到 Request，再交给 ResponseWriter。写回成功则继续；客户端断开或背压则取消请求，结束 Writer，并通过 ServiceCore 统一释放 Executor、Context 和分页 K/V。</desc>
+  <desc id="desc">HTTP Adapter 完成准入并写出 SSE headers。每个词元先由 Runtime 提交到 Request，再交给 ResponseWriter。写回成功则继续；客户端断开或背压则取消请求。同步与异步路径共享终态语义，但网络 Writer 与服务资源的清理顺序不同。</desc>
   <defs>
     <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#52606d"/></marker>
     <marker id="good" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#0f766e"/></marker>
@@ -46,11 +46,12 @@
   <text x="676" y="408" class="text">不重发已写词元；当前实现不暂停等待连接恢复</text>
   <path d="M1081 218V311" fill="none" stroke="#b45309" stroke-width="2.5" marker-end="url(#bad)"/>
 
-  <rect x="236" y="502" width="728" height="88" rx="17" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2"/>
-  <text x="600" y="536" text-anchor="middle" class="label">统一结束与释放</text>
-  <text x="600" y="564" text-anchor="middle" class="text">writer.finish() → release_terminal() → 解绑 Request → 释放 Context 与分页 K/V</text>
-  <path d="M321 434V497" fill="none" stroke="#0f766e" stroke-width="2.5" marker-end="url(#good)"/>
-  <path d="M869 434V497" fill="none" stroke="#b45309" stroke-width="2.5" marker-end="url(#bad)"/>
+  <rect x="170" y="490" width="860" height="112" rx="17" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2"/>
+  <text x="600" y="520" text-anchor="middle" class="label">共享终态，两种清理顺序</text>
+  <text x="600" y="550" text-anchor="middle" class="text">直接路径：writer.finish() → release_terminal() → Adapter 清理 Request</text>
+  <text x="600" y="576" text-anchor="middle" class="text">异步路径：release_terminal() → 完成 Handle → writer.finish()</text>
+  <path d="M321 434V485" fill="none" stroke="#0f766e" stroke-width="2.5" marker-end="url(#good)"/>
+  <path d="M869 434V485" fill="none" stroke="#b45309" stroke-width="2.5" marker-end="url(#bad)"/>
 
   <text x="48" y="624" class="text">headers 发出后，连接上的 HTTP 状态已经确定；后续错误通过关闭连接、最终事件（若仍可写）和服务指标表达。</text>
 </svg>

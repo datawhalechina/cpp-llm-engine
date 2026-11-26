@@ -52,3 +52,5 @@ bash code/chapter02_tensor_ops/scripts/run.sh
 ## 扩展入口
 
 Chapter03–05 通过核心 `TensorViewRef` 接收本章数据。后续增加设备内存或新数据类型时，可以实现新的拥有对象并继续导出同一种核心引用。
+
+内存复用的学习练习位于 [`FQ23 Memory Pipeline`](../../exercises/foundation/problems/fq23_memory_pipeline/README.md)。它使用独立的最小 Workspace 比较逐行传输与打包传输，不改变本目录的 Tensor 职责。
