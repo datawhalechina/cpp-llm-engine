@@ -10,6 +10,8 @@
 #include "multimodal/mmproj_schema.h"
 #include "multimodal/smolvlm_prompt.h"
 
+#include <cuda_profiler_api.h>
+
 #ifdef CPP_LLM_MULTIMODAL_HAS_REAL_TOKENIZER
 #include "chapter06_generation/request.h"
 #include "chapter06_generation/runtime.h"
@@ -27,6 +29,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -145,22 +148,82 @@ bool contains_tokens_in_order(
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 4 && argc != 5 && argc != 6) {
+    if (argc < 4) {
         std::cerr << "usage: multimodal_cuda_smolvlm_context_inspect "
                      "<mmproj.gguf> <model.gguf> <image> "
                      "[--full-tile | --mixed-prompt <question> | "
-                     "--mixed-service <question>]\n";
+                     "--mixed-service <question>] "
+                     "[--service-batch <positive integer>] "
+                     "[--vision-gemv adaptive|q8-warp]\n";
         return 2;
     }
-    const bool service_mode = argc == 6 &&
-        std::string(argv[4]) == "--mixed-service";
-    const bool mixed_prompt = argc == 6 &&
-        (std::string(argv[4]) == "--mixed-prompt" || service_mode);
-    const bool full_tile = mixed_prompt ||
-        (argc == 5 && std::string(argv[4]) == "--full-tile");
-    if ((argc == 5 && !full_tile) || (argc == 6 && !mixed_prompt)) {
-        std::cerr << "unknown SmolVLM context option: " << argv[4] << '\n';
+    bool service_mode = false;
+    bool mixed_prompt = false;
+    bool full_tile = false;
+    std::size_t service_batch_size = 2;
+    std::string question;
+    std::string vision_gemv_path = "q8-warp";
+    int option_index = 4;
+    if (option_index < argc && std::string_view(argv[option_index]) == "--full-tile") {
+        full_tile = true;
+        ++option_index;
+    } else if (option_index < argc &&
+               (std::string_view(argv[option_index]) == "--mixed-prompt" ||
+                std::string_view(argv[option_index]) == "--mixed-service")) {
+        service_mode = std::string_view(argv[option_index]) == "--mixed-service";
+        mixed_prompt = true;
+        full_tile = true;
+        ++option_index;
+        if (option_index >= argc) {
+            std::cerr << "mixed prompt mode requires a question\n";
+            return 2;
+        }
+        question = argv[option_index++];
+    }
+    while (option_index < argc) {
+        const std::string_view option = argv[option_index++];
+        if (option == "--service-batch" && option_index < argc) {
+            try {
+                service_batch_size = std::stoull(argv[option_index++]);
+            } catch (const std::exception&) {
+                service_batch_size = 0;
+            }
+            if (!service_mode || service_batch_size == 0 ||
+                service_batch_size > 16) {
+                std::cerr << "service batch size must be between 1 and 16\n";
+                return 2;
+            }
+        } else if (option == "--vision-gemv" && option_index < argc) {
+            vision_gemv_path = argv[option_index++];
+            if (vision_gemv_path != "adaptive" &&
+                vision_gemv_path != "q8-warp") {
+                std::cerr << "vision GEMV path must be adaptive or q8-warp\n";
+                return 2;
+            }
+        } else {
+            std::cerr << "unknown SmolVLM context option: " << option << '\n';
+            return 2;
+        }
+    }
+    if (!service_mode && service_batch_size != 2) {
+        std::cerr << "service batch size requires mixed service mode\n";
         return 2;
+    }
+    if (service_mode && question.empty()) {
+        std::cerr << "mixed service mode requires a question\n";
+        return 2;
+    }
+    if (mixed_prompt && question.empty()) {
+        std::cerr << "mixed prompt mode requires a question\n";
+        return 2;
+    }
+    if (!mixed_prompt && !full_tile && argc > 4) {
+        std::cerr << "vision GEMV selection requires a vision execution mode\n";
+        return 2;
+    }
+    if (service_batch_size == 0 || service_batch_size > 16) {
+            std::cerr << "service batch size must be between 1 and 16\n";
+            return 2;
     }
     const std::string mmproj_path = argv[1];
     const std::string model_path = argv[2];
@@ -235,6 +298,10 @@ int main(int argc, char** argv) {
     multimodal::CudaSmolvlmVisionPipeline pipeline;
     CudaTensor visual_output;
     auto status = CudaExecutionContext::create(&vision_context);
+    if (status.is_ok() && vision_gemv_path == "q8-warp") {
+        vision_context.set_quantized_gemv_path(
+            cpp_llm_engine::cuda::CudaQuantizedGemvPath::AdaptiveQ8Warp);
+    }
     if (status.is_ok()) {
         status = multimodal::CudaSmolvlmVisionPipeline::upload_gguf(
             &vision_context, mmproj_path, index, config, layout, &pipeline);
@@ -275,7 +342,7 @@ int main(int argc, char** argv) {
 #ifdef CPP_LLM_MULTIMODAL_HAS_REAL_TOKENIZER
         multimodal::SmolvlmPromptChunks prompt;
         if (!multimodal::build_smolvlm_single_turn_prompt(
-                argv[5], 0, 0, &prompt, &error) || prompt.visual_count != 1) {
+                question, 0, 0, &prompt, &error) || prompt.visual_count != 1) {
             std::cerr << "SmolVLM prompt assembly failed: " << error << '\n';
             return 1;
         }
@@ -404,6 +471,17 @@ int main(int argc, char** argv) {
     std::size_t service_async_packed_prefill_calls = 0;
     std::size_t service_packed_prefill_calls = 0;
     std::size_t service_prefill_workspaces = 0;
+    std::size_t service_timed_prefill_calls = 0;
+    std::size_t service_timed_prefill_requests = 0;
+    std::size_t service_timed_decode_calls = 0;
+    std::size_t service_timed_decode_requests = 0;
+    double service_request_parse_image_decode_ms = 0.0;
+    double service_preprocess_ms = 0.0;
+    double service_vision_ms = 0.0;
+    double service_embedding_composition_ms = 0.0;
+    double service_language_prefill_ms = 0.0;
+    double service_language_decode_ms = 0.0;
+    double service_end_to_end_ms = 0.0;
     double service_serial_prefill_ms = 0.0;
     double service_batched_prefill_ms = 0.0;
     if (mixed_prompt && matched) {
@@ -495,7 +573,7 @@ int main(int argc, char** argv) {
                 *cuda_model,
                 cpp_llm_engine::CudaEmbeddingPrefillPath::PackedEqualLength);
             chapter10_serving::ServiceCore service(
-                2, 2, {}, {}, {}, &service_runner);
+                service_batch_size, service_batch_size, {}, {}, {}, &service_runner);
             chapter10_serving::AsyncServiceLoop async_service(
                 service, runtime, sampler, 2048, 0,
                 std::chrono::milliseconds(10));
@@ -513,11 +591,23 @@ int main(int argc, char** argv) {
                     std::vector<std::vector<std::size_t>> position_batch;
                     for (std::size_t index = 0; index < requests.size(); ++index) {
                         std::string request_error;
-                        if (!multimodal::parse_multimodal_http_request(
-                                requests[index].body, &parsed[index], &request_error) ||
-                            !multimodal::preprocess_image(
+                        auto stage_started = std::chrono::steady_clock::now();
+                        const bool parsed_request =
+                            multimodal::parse_multimodal_http_request(
+                                requests[index].body, &parsed[index], &request_error);
+                        service_request_parse_image_decode_ms +=
+                            std::chrono::duration<double,
+                            std::milli>(std::chrono::steady_clock::now() -
+                                       stage_started).count();
+                        stage_started = std::chrono::steady_clock::now();
+                        const bool preprocessed = parsed_request &&
+                            multimodal::preprocess_image(
                                 parsed[index].image, preprocess,
-                                &prepared_images[index], &request_error)) {
+                                &prepared_images[index], &request_error);
+                        service_preprocess_ms += std::chrono::duration<double,
+                            std::milli>(std::chrono::steady_clock::now() -
+                                       stage_started).count();
+                        if (!preprocessed) {
                             (*results)[index].status =
                                 chapter10_serving::CompletionPrepareStatus::invalid_request;
                             (*results)[index].error = std::move(request_error);
@@ -535,6 +625,7 @@ int main(int argc, char** argv) {
                     }
                     if (valid_indices.empty()) return;
 
+                    const auto vision_started = std::chrono::steady_clock::now();
                     CudaTensor request_visual_output;
                     auto request_status = CudaTensor::create_contiguous(
                         {valid_indices.size() * visual_tokens, config.projection_dim},
@@ -556,6 +647,8 @@ int main(int argc, char** argv) {
                     if (request_status.is_ok()) {
                         request_status = vision_context.synchronize();
                     }
+                    service_vision_ms += std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - vision_started).count();
                     if (!request_status.is_ok()) {
                         for (const std::size_t index : valid_indices) {
                             (*results)[index].status =
@@ -565,6 +658,7 @@ int main(int argc, char** argv) {
                         return;
                     }
 
+                    const auto composition_started = std::chrono::steady_clock::now();
                     const std::size_t values_per_image =
                         visual_tokens * config.projection_dim;
                     for (std::size_t slot = 0; slot < valid_indices.size(); ++slot) {
@@ -646,32 +740,57 @@ int main(int argc, char** argv) {
                         result.status =
                             chapter10_serving::CompletionPrepareStatus::ready;
                     }
+                    service_embedding_composition_ms +=
+                        std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() -
+                            composition_started).count();
                 },
-                2,
+                service_batch_size,
                 std::chrono::milliseconds(10));
             chapter10_serving::HttpAdapter adapter(
                 service, runtime, sampler, {}, {}, {},
                 &async_service, &preparation_collector);
-            const std::string visual_request = service_request_body(
-                901, image, argv[5]);
-            chapter10_serving::HttpResponse sync_response;
+            std::vector<chapter10_serving::HttpResponse> responses(
+                service_batch_size);
+            std::vector<std::string> request_bodies;
+            request_bodies.reserve(service_batch_size);
+            for (std::size_t index = 0; index < service_batch_size; ++index) {
+                request_bodies.push_back(service_request_body(
+                    901 + index, image, question));
+            }
             chapter10_serving::HttpResponse stream_response;
             RecordingWriter writer;
-            const std::string stream_request = service_request_body(
-                902, image, argv[5]);
-            std::thread sync_client([&] {
-                sync_response = adapter.handle({
-                    "POST", "/v1/completions", visual_request});
-            });
-            std::thread stream_client([&] {
-                stream_response = adapter.handle_stream({
-                    "POST", "/v1/completions", stream_request}, writer);
-            });
-            sync_client.join();
-            stream_client.join();
-            service_sync_match = sync_response.status_code == 200 &&
-                sync_response.body.find(token_array_json(runtime_cuda_tokens)) !=
-                    std::string::npos;
+            const std::size_t stream_request_index =
+                service_batch_size == 1 ? 0 : 1;
+            std::vector<std::thread> clients;
+            clients.reserve(service_batch_size);
+            cudaProfilerStart();
+            const auto service_started = std::chrono::steady_clock::now();
+            for (std::size_t index = 0; index < service_batch_size; ++index) {
+                if (index == stream_request_index) {
+                    clients.emplace_back([&, index] {
+                        stream_response = adapter.handle_stream({
+                            "POST", "/v1/completions", request_bodies[index]}, writer);
+                    });
+                } else {
+                    clients.emplace_back([&, index] {
+                        responses[index] = adapter.handle({
+                            "POST", "/v1/completions", request_bodies[index]});
+                    });
+                }
+            }
+            for (auto& client : clients) client.join();
+            service_end_to_end_ms = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - service_started).count();
+            cudaProfilerStop();
+            service_sync_match = true;
+            for (std::size_t index = 0; index < service_batch_size; ++index) {
+                if (index == stream_request_index) continue;
+                service_sync_match = service_sync_match &&
+                    responses[index].status_code == 200 &&
+                    responses[index].body.find(
+                        token_array_json(runtime_cuda_tokens)) != std::string::npos;
+            }
             service_stream_match = stream_response.status_code == 200 &&
                 writer.headers_written && writer.finished &&
                 writer.head.status_code == 200 &&
@@ -690,15 +809,28 @@ int main(int argc, char** argv) {
                 service_snapshot.dispatch.tensor_batch_requests;
             service_async_packed_prefill_calls =
                 service_runner.packed_prefill_count();
-            service_metrics_match = service_factory_calls == 2 &&
+            const auto service_timing = service_runner.timing();
+            service_timed_prefill_calls = service_timing.prefill_calls;
+            service_timed_prefill_requests = service_timing.prefill_requests;
+            service_timed_decode_calls = service_timing.decode_calls;
+            service_timed_decode_requests = service_timing.decode_requests;
+            service_language_prefill_ms = service_timing.prefill_seconds * 1000.0;
+            service_language_decode_ms = service_timing.decode_seconds * 1000.0;
+            service_metrics_match = service_factory_calls == service_batch_size &&
                 service_vision_batch_calls == 1 &&
-                service_vision_max_batch_size == 2 &&
+                service_vision_max_batch_size == service_batch_size &&
                 service_async_prefill_group_calls == 1 &&
-                service_async_packed_prefill_calls == 1 &&
-                service_async_tensor_batch_requests == 6 &&
-                metrics.accepted_total == 2 && metrics.completed_total == 2 &&
-                metrics.released_total == 2 &&
-                metrics.generated_tokens_total == 8 &&
+                service_async_packed_prefill_calls ==
+                    (service_batch_size > 1 ? 1U : 0U) &&
+                service_async_tensor_batch_requests == 3 * service_batch_size &&
+                service_timed_prefill_calls == 1 &&
+                service_timed_prefill_requests == service_batch_size &&
+                service_timed_decode_calls == 3 &&
+                service_timed_decode_requests == 3 * service_batch_size &&
+                metrics.accepted_total == service_batch_size &&
+                metrics.completed_total == service_batch_size &&
+                metrics.released_total == service_batch_size &&
+                metrics.generated_tokens_total == 4 * service_batch_size &&
                 service_snapshot.waiting == 0 && service_snapshot.running == 0;
             auto serial_executor_a = cpp_llm_engine::EmbeddingRequestExecutor::create(
                 cuda_model->create_context(embeddings.token_count + 4, &error),
@@ -820,6 +952,7 @@ int main(int argc, char** argv) {
               << (full_tile ? "full-tile" : "top-left-window") << '\n'
               << "prompt_mode: "
               << (mixed_prompt ? "mixed-text-vision" : "visual-only") << '\n'
+              << "vision_gemv_path: " << vision_gemv_path << '\n'
               << "visual_tokens: " << visual_tokens << '\n'
               << "text_tokens: " << text_tokens << '\n'
               << "prompt_prefix_tokens: " << prompt_prefix_tokens << '\n'
@@ -846,6 +979,7 @@ int main(int argc, char** argv) {
               << "runtime_context_positions: " << runtime_cpu_position << ','
               << runtime_cuda_position << '\n'
               << "service_mode: " << (service_mode ? "true" : "false") << '\n'
+              << "service_batch_size: " << service_batch_size << '\n'
               << "service_sync_match: "
               << (service_sync_match ? "true" : "false") << '\n'
               << "service_stream_match: "
@@ -881,6 +1015,25 @@ int main(int argc, char** argv) {
               << service_packed_prefill_calls << '\n'
               << "service_prefill_workspaces: "
               << service_prefill_workspaces << '\n'
+              << "service_request_parse_image_decode_ms: "
+              << service_request_parse_image_decode_ms << '\n'
+              << "service_preprocess_ms: " << service_preprocess_ms << '\n'
+              << "service_vision_ms: " << service_vision_ms << '\n'
+              << "service_embedding_composition_ms: "
+              << service_embedding_composition_ms << '\n'
+              << "service_language_prefill_calls: "
+              << service_timed_prefill_calls << '\n'
+              << "service_language_prefill_requests: "
+              << service_timed_prefill_requests << '\n'
+              << "service_language_prefill_ms: "
+              << service_language_prefill_ms << '\n'
+              << "service_language_decode_calls: "
+              << service_timed_decode_calls << '\n'
+              << "service_language_decode_requests: "
+              << service_timed_decode_requests << '\n'
+              << "service_language_decode_ms: "
+              << service_language_decode_ms << '\n'
+              << "service_end_to_end_ms: " << service_end_to_end_ms << '\n'
               << "service_serial_prefill_ms: "
               << service_serial_prefill_ms << '\n'
               << "service_batched_prefill_ms: "

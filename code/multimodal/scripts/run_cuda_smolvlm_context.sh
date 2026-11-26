@@ -11,6 +11,8 @@ model="${2:-${repo_root}/llama.cpp/models/smolvlm-500m/SmolVLM-500M-Instruct-Q8_
 image="${3:-${source_dir}/tests/fixtures/two_by_two.ppm}"
 mode="${4:-single-row}"
 question="${5:-What historic event is shown? Answer in one short sentence.}"
+service_batch="${6:-2}"
+vision_gemv_path="${7:-q8-warp}"
 build_dir="${MULTIMODAL_CUDA_BUILD_DIR:-${TMPDIR:-/tmp}/cpp-llm-multimodal-cuda}"
 llama_cpp_root="${LLAMA_CPP_ROOT:-${repo_root}/llama.cpp}"
 llama_cpp_build_dir="${LLAMA_CPP_BUILD_DIR:-${llama_cpp_root}/build}"
@@ -24,6 +26,11 @@ done
 if [[ "${mode}" != "single-row" && "${mode}" != "full-tile" && \
       "${mode}" != "mixed-prompt" && "${mode}" != "mixed-service" ]]; then
     echo "context mode must be single-row, full-tile, mixed-prompt, or mixed-service" >&2
+    exit 2
+fi
+if [[ "${vision_gemv_path}" != "adaptive" &&
+      "${vision_gemv_path}" != "q8-warp" ]]; then
+    echo "vision GEMV path must be adaptive or q8-warp" >&2
     exit 2
 fi
 
@@ -59,13 +66,17 @@ cmake --build "${build_dir}" \
     --target multimodal_cuda_smolvlm_context_inspect -j2
 if [[ "${mode}" == "mixed-prompt" ]]; then
     "${build_dir}/multimodal_cuda_smolvlm_context_inspect" \
-        "${mmproj}" "${model}" "${image}" --mixed-prompt "${question}"
+        "${mmproj}" "${model}" "${image}" --mixed-prompt "${question}" \
+        --vision-gemv "${vision_gemv_path}"
 elif [[ "${mode}" == "mixed-service" ]]; then
     "${build_dir}/multimodal_cuda_smolvlm_context_inspect" \
-        "${mmproj}" "${model}" "${image}" --mixed-service "${question}"
+        "${mmproj}" "${model}" "${image}" --mixed-service "${question}" \
+        --service-batch "${service_batch}" \
+        --vision-gemv "${vision_gemv_path}"
 elif [[ "${mode}" == "full-tile" ]]; then
     "${build_dir}/multimodal_cuda_smolvlm_context_inspect" \
-        "${mmproj}" "${model}" "${image}" --full-tile
+        "${mmproj}" "${model}" "${image}" --full-tile \
+        --vision-gemv "${vision_gemv_path}"
 else
     ctest --test-dir "${build_dir}" \
         -R '^multimodal_cuda_smolvlm_context_test$' --output-on-failure
