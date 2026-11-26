@@ -1,4 +1,4 @@
-// CUDA Backend：实现连续二维 Tensor 的索引行收集与加权散回。
+// CUDA Backend：实现连续二维 Tensor 的批量行复制、索引收集与加权散回。
 #include "cpp_llm_engine/cuda/row_dispatch_backend.h"
 
 #include "cpp_llm_engine/cuda/cuda_stream.h"
@@ -79,6 +79,26 @@ __global__ void spatial_merge_kernel(CudaSpatialMergeRequest request) {
         input_y * request.grid_width + input_x;
     request.output[index] =
         request.input[input_token * request.hidden_size + hidden];
+}
+
+__global__ void pack_rows_kernel(CudaPackRowsRequest request) {
+    const std::size_t index =
+        static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+    const std::size_t elements = request.row_count * request.columns;
+    if (index >= elements) return;
+    const std::size_t row = index / request.columns;
+    const std::size_t column = index % request.columns;
+    request.output[index] = request.rows[row][column];
+}
+
+__global__ void unpack_rows_kernel(CudaUnpackRowsRequest request) {
+    const std::size_t index =
+        static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+    const std::size_t elements = request.row_count * request.columns;
+    if (index >= elements) return;
+    const std::size_t row = index / request.columns;
+    const std::size_t column = index % request.columns;
+    request.rows[row][column] = request.input[index];
 }
 
 CudaStatus validate_grid(std::size_t elements, const char* operation) {
@@ -167,6 +187,46 @@ CudaStatus launch_spatial_merge(
     spatial_merge_kernel<<<static_cast<unsigned int>(blocks), kBlockSize, 0,
         stream.native_handle()>>>(request);
     return check_last_cuda_error("spatial_merge_kernel launch");
+}
+
+CudaStatus launch_pack_rows(
+    const CudaPackRowsRequest& request,
+    const CudaStream& stream) {
+    if (request.rows == nullptr || request.output == nullptr ||
+        request.row_count == 0 || request.columns == 0 ||
+        request.row_count > std::numeric_limits<std::size_t>::max() /
+            request.columns ||
+        !stream.valid()) {
+        return CudaStatus::from(cudaErrorInvalidValue, "pack rows request");
+    }
+    const std::size_t elements = request.row_count * request.columns;
+    CudaStatus status = validate_grid(elements, "pack rows grid");
+    if (!status.is_ok()) return status;
+    const std::size_t blocks = elements / kBlockSize +
+        (elements % kBlockSize != 0 ? 1 : 0);
+    pack_rows_kernel<<<static_cast<unsigned int>(blocks), kBlockSize, 0,
+        stream.native_handle()>>>(request);
+    return check_last_cuda_error("pack_rows_kernel launch");
+}
+
+CudaStatus launch_unpack_rows(
+    const CudaUnpackRowsRequest& request,
+    const CudaStream& stream) {
+    if (request.input == nullptr || request.rows == nullptr ||
+        request.row_count == 0 || request.columns == 0 ||
+        request.row_count > std::numeric_limits<std::size_t>::max() /
+            request.columns ||
+        !stream.valid()) {
+        return CudaStatus::from(cudaErrorInvalidValue, "unpack rows request");
+    }
+    const std::size_t elements = request.row_count * request.columns;
+    CudaStatus status = validate_grid(elements, "unpack rows grid");
+    if (!status.is_ok()) return status;
+    const std::size_t blocks = elements / kBlockSize +
+        (elements % kBlockSize != 0 ? 1 : 0);
+    unpack_rows_kernel<<<static_cast<unsigned int>(blocks), kBlockSize, 0,
+        stream.native_handle()>>>(request);
+    return check_last_cuda_error("unpack_rows_kernel launch");
 }
 
 }  // namespace cpp_llm_engine::cuda

@@ -111,7 +111,9 @@ int main() {
     CHECK(context.upload(&row_a, row_a_host.data(), sizeof(row_a_host)).is_ok());
     CHECK(context.upload(&row_b, row_b_host.data(), sizeof(row_b_host)).is_ok());
     CHECK(context.upload(&row_c, row_c_host.data(), sizeof(row_c_host)).is_ok());
+    CHECK(context.row_pointer_table_count() == 0);
     CHECK(context.pack_rows({&row_a, &row_b, &row_c}, &batch).is_ok());
+    CHECK(context.row_pointer_table_count() == 1);
     std::array<float, 12> batch_host{};
     CHECK(context.download(batch, batch_host.data(), sizeof(batch_host)).is_ok());
     CHECK(context.synchronize().is_ok());
@@ -123,6 +125,7 @@ int main() {
     CHECK(context.upload(
         &batch, replacement_batch.data(), sizeof(replacement_batch)).is_ok());
     CHECK(context.unpack_rows(batch, {&row_a, &row_b, &row_c}).is_ok());
+    CHECK(context.row_pointer_table_count() == 1);
     std::array<float, 4> unpacked_a{};
     std::array<float, 4> unpacked_b{};
     std::array<float, 4> unpacked_c{};

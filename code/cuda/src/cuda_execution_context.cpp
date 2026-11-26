@@ -117,7 +117,7 @@ core::Status CudaExecutionContext::copy(
 
 core::Status CudaExecutionContext::pack_rows(
     const std::vector<const CudaTensor*>& rows,
-    CudaTensor* batch) const {
+    CudaTensor* batch) {
     if (!valid()) return core::Status::error("CudaExecutionContext is invalid");
     if (rows.empty() || batch == nullptr) {
         return core::Status::error("pack rows requires inputs and batch output");
@@ -144,25 +144,24 @@ core::Status CudaExecutionContext::pack_rows(
             return core::Status::error("pack row elements do not match batch");
         }
     }
-    const std::size_t row_bytes = row_elements * sizeof(float);
-    auto* destination = static_cast<unsigned char*>(batch->data());
-    for (std::size_t index = 0; index < rows.size(); ++index) {
-        const CudaStatus status = CudaStatus::from(
-            cudaMemcpyAsync(
-                destination + index * row_bytes,
-                rows[index]->data(),
-                row_bytes,
-                cudaMemcpyDeviceToDevice,
-                stream_.native_handle()),
-            "pack rows D2D copy");
-        if (!status.is_ok()) return status.to_core_status();
+    std::vector<const void*> row_pointers;
+    row_pointers.reserve(rows.size());
+    for (const CudaTensor* row : rows) {
+        row_pointers.push_back(row->data());
     }
-    return core::Status::ok();
+    const void* device_pointers = nullptr;
+    core::Status status = find_or_create_row_pointer_table(
+        row_pointers, &device_pointers);
+    if (!status.is_ok()) return status;
+    const CudaPackRowsRequest request{
+        static_cast<const float* const*>(device_pointers),
+        static_cast<float*>(batch->data()), rows.size(), row_elements};
+    return launch_pack_rows(request, stream_).to_core_status();
 }
 
 core::Status CudaExecutionContext::unpack_rows(
     const CudaTensor& batch,
-    const std::vector<CudaTensor*>& rows) const {
+    const std::vector<CudaTensor*>& rows) {
     if (!valid()) return core::Status::error("CudaExecutionContext is invalid");
     if (rows.empty()) return core::Status::error("unpack rows output is empty");
     const core::Status batch_status = validate_tensor(batch, "unpack rows batch");
@@ -187,19 +186,49 @@ core::Status CudaExecutionContext::unpack_rows(
             return core::Status::error("unpack row elements do not match batch");
         }
     }
-    const std::size_t row_bytes = row_elements * sizeof(float);
-    const auto* source = static_cast<const unsigned char*>(batch.data());
-    for (std::size_t index = 0; index < rows.size(); ++index) {
-        const CudaStatus status = CudaStatus::from(
-            cudaMemcpyAsync(
-                rows[index]->data(),
-                source + index * row_bytes,
-                row_bytes,
-                cudaMemcpyDeviceToDevice,
-                stream_.native_handle()),
-            "unpack rows D2D copy");
-        if (!status.is_ok()) return status.to_core_status();
+    std::vector<const void*> row_pointers;
+    row_pointers.reserve(rows.size());
+    for (CudaTensor* row : rows) {
+        row_pointers.push_back(row->data());
     }
+    const void* device_pointers = nullptr;
+    core::Status status = find_or_create_row_pointer_table(
+        row_pointers, &device_pointers);
+    if (!status.is_ok()) return status;
+    const CudaUnpackRowsRequest request{
+        static_cast<const float*>(batch.data()),
+        static_cast<float* const*>(const_cast<void*>(device_pointers)),
+        rows.size(), row_elements};
+    return launch_unpack_rows(request, stream_).to_core_status();
+}
+
+core::Status CudaExecutionContext::find_or_create_row_pointer_table(
+    const std::vector<const void*>& host_pointers,
+    const void** device_pointers) {
+    if (host_pointers.empty() || device_pointers == nullptr) {
+        return core::Status::error("row pointer table input is invalid");
+    }
+    for (const auto& table : row_pointer_tables_) {
+        if (table.host_pointers == host_pointers) {
+            *device_pointers = table.device_pointers.data();
+            return core::Status::ok();
+        }
+    }
+    if (host_pointers.size() >
+        std::numeric_limits<std::size_t>::max() / sizeof(void*)) {
+        return core::Status::error("row pointer table byte count overflows");
+    }
+    RowPointerTable table;
+    table.host_pointers = host_pointers;
+    const std::size_t bytes = host_pointers.size() * sizeof(void*);
+    CudaStatus status = DeviceBuffer::allocate(bytes, &table.device_pointers);
+    if (status.is_ok()) {
+        status = table.device_pointers.copy_from_host(
+            host_pointers.data(), bytes);
+    }
+    if (!status.is_ok()) return status.to_core_status();
+    row_pointer_tables_.push_back(std::move(table));
+    *device_pointers = row_pointer_tables_.back().device_pointers.data();
     return core::Status::ok();
 }
 
@@ -1695,6 +1724,10 @@ std::size_t CudaExecutionContext::workspace_capacity_bytes() const {
 
 std::size_t CudaExecutionContext::workspace_allocation_count() const {
     return workspace_.allocation_count();
+}
+
+std::size_t CudaExecutionContext::row_pointer_table_count() const {
+    return row_pointer_tables_.size();
 }
 
 bool CudaExecutionContext::valid() const {

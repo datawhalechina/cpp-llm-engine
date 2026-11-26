@@ -11,6 +11,7 @@
 #include "cpp_llm_engine/cuda/cuda_stream.h"
 #include "cpp_llm_engine/cuda/cuda_tensor.h"
 #include "cpp_llm_engine/cuda/cuda_workspace.h"
+#include "cpp_llm_engine/cuda/device_buffer.h"
 #include "cpp_llm_engine/cuda/mla_attention_backend.h"
 #include "cpp_llm_engine/cuda/quantized_gemv_backend.h"
 
@@ -55,10 +56,10 @@ public:
         CudaTensor* destination) const;
     core::Status pack_rows(
         const std::vector<const CudaTensor*>& rows,
-        CudaTensor* batch) const;
+        CudaTensor* batch);
     core::Status unpack_rows(
         const CudaTensor& batch,
-        const std::vector<CudaTensor*>& rows) const;
+        const std::vector<CudaTensor*>& rows);
     core::Status gather_rows(
         const CudaTensor& source,
         const std::vector<std::size_t>& row_indices,
@@ -319,12 +320,23 @@ public:
 
     std::size_t workspace_capacity_bytes() const;
     std::size_t workspace_allocation_count() const;
+    std::size_t row_pointer_table_count() const;
     bool valid() const;
 
 private:
+    struct RowPointerTable final {
+        std::vector<const void*> host_pointers;
+        DeviceBuffer device_pointers;
+    };
+
+    core::Status find_or_create_row_pointer_table(
+        const std::vector<const void*>& host_pointers,
+        const void** device_pointers);
+
     CudaStream stream_;
     CublasMatmulBackend matmul_backend_;
     CudaWorkspace workspace_;
+    std::vector<RowPointerTable> row_pointer_tables_;
     CudaAttentionPath attention_path_ = CudaAttentionPath::ThreeStage;
     CudaQuantizedGemvPath quantized_gemv_path_ =
         CudaQuantizedGemvPath::Adaptive;
