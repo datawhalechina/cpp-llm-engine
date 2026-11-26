@@ -478,6 +478,56 @@ int main() {
     for (std::size_t index = 0; index < batch_output_host.size(); ++index) {
         CHECK(close_enough(batch_output_host[index], q8_0_batch_expected[index]));
     }
+    context.set_quantized_gemv_path(
+        cpp_llm_engine::cuda::CudaQuantizedGemvPath::AdaptiveQ8Warp);
+    CHECK(context.quantized_linear_batch(
+        q8_0_weights, batch_input, &batch_output).is_ok());
+    CHECK(context.download(
+        batch_output,
+        batch_output_host.data(),
+        batch_output_host.size() * sizeof(float)).is_ok());
+    CHECK(context.synchronize().is_ok());
+    for (std::size_t index = 0; index < batch_output_host.size(); ++index) {
+        CHECK(close_enough(batch_output_host[index], q8_0_batch_expected[index]));
+    }
+
+    constexpr std::size_t q8_tile8_batch = 8;
+    std::vector<float> q8_tile8_input(q8_tile8_batch * 256);
+    for (std::size_t batch = 0; batch < q8_tile8_batch; ++batch) {
+        for (std::size_t col = 0; col < 256; ++col) {
+            q8_tile8_input[batch * 256 + col] =
+                input_host[col] * static_cast<float>(batch + 1);
+        }
+    }
+    const auto q8_tile8_expected = cpu_linear_batch(
+        q8_0_decoded, 2, 256, q8_tile8_input, q8_tile8_batch);
+    CudaTensor q8_tile8_input_device;
+    CudaTensor q8_tile8_output_device;
+    CHECK(CudaTensor::create_contiguous(
+        {q8_tile8_batch, 256}, DType::Float32,
+        &q8_tile8_input_device).is_ok());
+    CHECK(CudaTensor::create_contiguous(
+        {q8_tile8_batch, 2}, DType::Float32,
+        &q8_tile8_output_device).is_ok());
+    CHECK(context.upload(
+        &q8_tile8_input_device,
+        q8_tile8_input.data(),
+        q8_tile8_input.size() * sizeof(float)).is_ok());
+    CHECK(context.quantized_linear_batch(
+        q8_0_weights,
+        q8_tile8_input_device,
+        &q8_tile8_output_device).is_ok());
+    std::vector<float> q8_tile8_output(q8_tile8_batch * 2);
+    CHECK(context.download(
+        q8_tile8_output_device,
+        q8_tile8_output.data(),
+        q8_tile8_output.size() * sizeof(float)).is_ok());
+    CHECK(context.synchronize().is_ok());
+    for (std::size_t index = 0; index < q8_tile8_output.size(); ++index) {
+        CHECK(close_enough(q8_tile8_output[index], q8_tile8_expected[index]));
+    }
+    context.set_quantized_gemv_path(
+        cpp_llm_engine::cuda::CudaQuantizedGemvPath::Adaptive);
     CHECK(context.embedding_lookup(q8_0_weights, 1, &embedding_row).is_ok());
     CHECK(context.download(
         embedding_row,

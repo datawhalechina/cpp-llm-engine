@@ -424,6 +424,45 @@ __global__ void iq4nl_warp_gemv_kernel(
     }
 }
 
+template <std::size_t BatchTile>
+__global__ void q8_0_warp_gemv_kernel(
+    const std::uint8_t* weights,
+    const float* input,
+    float* output,
+    std::size_t cols,
+    std::size_t batch_size) {
+    const std::size_t row = blockIdx.x;
+    const std::size_t batch_begin = blockIdx.y * BatchTile;
+    const std::size_t blocks_per_row = cols / core::kQ8_0BlockElements;
+    const std::uint8_t* row_weights =
+        weights + row * blocks_per_row * core::kQ8_0BlockBytes;
+    const std::size_t lane = threadIdx.x;
+
+    float sums[BatchTile] = {};
+    for (std::size_t block = 0; block < blocks_per_row; ++block) {
+        const float weight = decode_q8_0(
+            row_weights + block * core::kQ8_0BlockBytes, lane);
+        const std::size_t input_col = block * core::kQ8_0BlockElements + lane;
+        for (std::size_t tile_row = 0; tile_row < BatchTile; ++tile_row) {
+            const std::size_t batch = batch_begin + tile_row;
+            if (batch < batch_size) {
+                sums[tile_row] += weight * input[batch * cols + input_col];
+            }
+        }
+    }
+
+    for (std::size_t tile_row = 0; tile_row < BatchTile; ++tile_row) {
+        for (unsigned int offset = kWarpSize / 2; offset > 0; offset /= 2) {
+            sums[tile_row] += __shfl_down_sync(
+                0xFFFFFFFFU, sums[tile_row], offset);
+        }
+        const std::size_t batch = batch_begin + tile_row;
+        if (lane == 0 && batch < batch_size) {
+            output[batch * gridDim.x + row] = sums[tile_row];
+        }
+    }
+}
+
 template <core::WeightFormat Format, std::size_t BatchTile>
 void launch_quantized_gemv(
     const std::uint8_t* packed,
@@ -492,6 +531,23 @@ void launch_iq4nl_warp_gemv(
         packed, input, output, cols, batch_size);
 }
 
+template <std::size_t BatchTile>
+void launch_q8_0_warp_gemv(
+    const std::uint8_t* packed,
+    const float* input,
+    float* output,
+    std::size_t rows,
+    std::size_t cols,
+    std::size_t batch_size,
+    cudaStream_t stream) {
+    const dim3 grid(
+        static_cast<unsigned int>(rows),
+        static_cast<unsigned int>(
+            batch_size / BatchTile + (batch_size % BatchTile != 0 ? 1 : 0)));
+    q8_0_warp_gemv_kernel<BatchTile><<<grid, kWarpSize, 0, stream>>>(
+        packed, input, output, cols, batch_size);
+}
+
 template <core::WeightFormat Format>
 void launch_quantized_gemv_path(
     CudaQuantizedGemvPath path,
@@ -546,6 +602,24 @@ void launch_quantized_gemv_path(
                     packed, input, output, rows, cols, batch_size, stream);
             } else {
                 launch_iq4nl_warp_gemv<4>(
+                    packed, input, output, rows, cols, batch_size, stream);
+            }
+            return;
+        }
+    }
+    if constexpr (Format == core::WeightFormat::Q8_0) {
+        if (path == CudaQuantizedGemvPath::AdaptiveQ8Warp) {
+            if (batch_size == 1) {
+                launch_q8_0_warp_gemv<1>(
+                    packed, input, output, rows, cols, batch_size, stream);
+            } else if (batch_size == 2) {
+                launch_q8_0_warp_gemv<2>(
+                    packed, input, output, rows, cols, batch_size, stream);
+            } else if (batch_size < 8) {
+                launch_q8_0_warp_gemv<4>(
+                    packed, input, output, rows, cols, batch_size, stream);
+            } else {
+                launch_q8_0_warp_gemv<8>(
                     packed, input, output, rows, cols, batch_size, stream);
             }
             return;
