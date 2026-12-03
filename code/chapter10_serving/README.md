@@ -20,6 +20,8 @@
 
 异步入口允许多个 HTTP Completion/SSE 先进入等待队列，再由同一个 Chapter08 调度步选择。`AsyncRequestHandle` 分别保存词元事件和终态，网络线程不直接修改 `ServiceCore`。`AsyncServiceLoop` 的可选提交收集窗口会在服务空闲时短暂等待同批请求；默认值为零，模型入口可用数毫秒延迟换取更稳定的组批机会。`RequestWorkerPool` 验证独立上下文的 CPU 线程重叠；Chapter08 张量组批验证一次模型调用处理多请求。异步接入、工作线程和模型数据面是三个不同层次。
 
+`AsyncServiceSnapshot::last_failure` 只保留最近收集的一条失败请求 ID 与底层原因；工作线程在终态回收时更新，再通过快照锁发布。它独立于指标和 HTTP/SSE 响应，成功请求不会覆盖失败记录。`chapter10_async_service_test` 注入预填充失败、解码失败和执行异常，验证原因可在执行器释放后读取、终态计数守恒、后续请求可继续执行，并确认内部原因不进入客户端响应。
+
 ## 阅读顺序与资产
 
 | 模块 | 学习内容 | 验证 |

@@ -156,12 +156,17 @@ struct AsyncServiceLoop::Impl final {
         latest.max_submission_batch_size = max_submission_batch_size;
         latest.waiting = service.waiting_size();
         latest.running = service.running_size();
+        latest.last_failure = last_failure;
     }
 
     void finish_terminal_requests() {
         std::vector<std::size_t> terminal_ids;
         for (const auto& [request_id, item] : active) {
             if (item.request != nullptr && item.request->terminal()) {
+                if (item.request->failed()) {
+                    last_failure = AsyncFailureDiagnostic{
+                        request_id, item.request->failure_reason()};
+                }
                 terminal_ids.push_back(request_id);
             }
         }
@@ -306,6 +311,7 @@ struct AsyncServiceLoop::Impl final {
     std::size_t submission_batches = 0;
     std::size_t max_submission_batch_size = 0;
     bool stopping = false;
+    std::optional<AsyncFailureDiagnostic> last_failure;
     std::thread worker;
 };
 

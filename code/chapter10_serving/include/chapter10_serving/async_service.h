@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace chapter06_generation {
@@ -57,6 +58,11 @@ private:
     friend class AsyncServiceLoop;
 };
 
+struct AsyncFailureDiagnostic {
+    std::size_t request_id = 0;
+    std::string reason;
+};
+
 struct AsyncServiceSnapshot {
     ServiceMetrics metrics;
     DispatchStats dispatch;
@@ -64,6 +70,8 @@ struct AsyncServiceSnapshot {
     std::size_t max_submission_batch_size = 0;
     std::size_t waiting = 0;
     std::size_t running = 0;
+    // 服务端只保留最近一次失败，HTTP 响应仍使用通用错误。
+    std::optional<AsyncFailureDiagnostic> last_failure;
 };
 
 class AsyncServiceLoop final {
