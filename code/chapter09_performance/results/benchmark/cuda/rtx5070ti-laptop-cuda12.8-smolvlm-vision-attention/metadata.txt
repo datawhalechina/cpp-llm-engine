@@ -1,0 +1,12 @@
+rounds=2
+batches=1,2,4
+order=three-stage,warp-softmax,cooperative; reversed on even rounds
+vision_gemv=q8-warp
+language_gemv=q8-warp
+correctness=CPU/CUDA tokens, cross-path tokens, sync/SSE, release
+timing=service wall-clock; initial numerical checks outside timed interval
+decision=execution only; inspect per-round and aggregate ratios before adoption
+model=/data/cpp-llm-engine/llama.cpp/models/smolvlm-500m/SmolVLM-500M-Instruct-Q8_0.gguf
+mmproj=/data/cpp-llm-engine/llama.cpp/models/smolvlm-500m/mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+image=/data/cpp-llm-engine/llama.cpp/tools/mtmd/test-1.jpeg
+question=What is in the picture?

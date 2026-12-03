@@ -1,0 +1,22 @@
+Time (%),Total Time (ns),Instances,Avg (ns),Med (ns),Min (ns),Max (ns),StdDev (ns),Name
+58.0,1170288967,296,3953678.9,1580504.0,189251,42929527,7132541.7,"void cpp_llm_engine::cuda::<unnamed>::q8_0_warp_gemv_kernel<(unsigned long)8>(const unsigned char *, const float *, float *, unsigned long, unsigned long)"
+25.8,521497906,12,43458158.8,40157100.0,33544806,66043515,9043908.6,"cpp_llm_engine::cuda::<unnamed>::vision_attention_score_kernel(cpp_llm_engine::cuda::CudaVisionAttentionRequest, float *)"
+8.5,170517384,12,14209782.0,13460848.0,12160572,16606048,1671121.4,"cpp_llm_engine::cuda::<unnamed>::vision_attention_softmax_kernel(float *, unsigned long, unsigned long)"
+4.3,87246532,12,7270544.3,6439091.5,5988413,10073980,1609084.7,"cpp_llm_engine::cuda::<unnamed>::vision_attention_value_kernel(cpp_llm_engine::cuda::CudaVisionAttentionRequest, const float *)"
+0.8,15994906,676,23661.1,14272.5,12800,408711,30096.0,"void cpp_llm_engine::cuda::<unnamed>::q8_0_warp_gemv_kernel<(unsigned long)4>(const unsigned char *, const float *, float *, unsigned long, unsigned long)"
+0.8,15577312,512,30424.4,10448.0,9984,1449303,105596.0,"cpp_llm_engine::cuda::<unnamed>::stable_softmax_kernel(float *, unsigned long, unsigned long)"
+0.7,13743831,512,26843.4,12032.0,11200,1425142,65580.4,"cpp_llm_engine::cuda::<unnamed>::gqa_score_kernel(const float *, const float *, float *, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long, bool, float)"
+0.3,6855278,512,13389.2,11649.0,9984,22912,3456.0,"cpp_llm_engine::cuda::<unnamed>::gqa_value_kernel(const float *, const float *, float *, unsigned long, unsigned long, unsigned long, unsigned long, unsigned long)"
+0.2,4660615,72,64730.8,32545.0,18368,676682,93804.8,cpp_llm_engine::cuda::<unnamed>::bias_batch_kernel(cpp_llm_engine::cuda::CudaBiasBatchRequest)
+0.1,2377412,12,198117.7,191059.0,177506,240196,20645.1,cpp_llm_engine::cuda::<unnamed>::gelu_kernel(cpp_llm_engine::cuda::CudaGeluRequest)
+0.1,1739540,281,6190.5,1248.0,1152,70433,13332.0,"cpp_llm_engine::cuda::<unnamed>::vector_add_kernel(const float *, const float *, float *, unsigned long)"
+0.1,1409081,260,5419.5,4224.5,3840,10816,2206.0,"cpp_llm_engine::cuda::<unnamed>::rms_norm_batch_kernel(const float *, const float *, float *, unsigned long, unsigned long, float)"
+0.1,1229103,516,2382.0,1904.5,1312,7808,1365.3,cpp_llm_engine::cuda::<unnamed>::pack_rows_kernel(cpp_llm_engine::cuda::CudaPackRowsRequest)
+0.1,1151505,25,46060.2,42369.0,32801,99521,15835.3,cpp_llm_engine::cuda::<unnamed>::layer_norm_batch_kernel(cpp_llm_engine::cuda::CudaLayerNormBatchRequest)
+0.1,1112339,513,2168.3,1408.0,1248,6976,1240.6,cpp_llm_engine::cuda::<unnamed>::unpack_rows_kernel(cpp_llm_engine::cuda::CudaUnpackRowsRequest)
+0.0,942190,2,471095.0,471095.0,319749,622441,214035.6,void cutlass::Kernel2<cutlass_80_simt_sgemm_128x64_8x5_nn_align1>(T1::Params)
+0.0,765708,256,2991.0,2096.0,1984,9249,1940.1,"cpp_llm_engine::cuda::<unnamed>::rope_batch_kernel(float *, const unsigned long *, unsigned long, unsigned long, unsigned long, unsigned long, float, cpp_llm_engine::core::RotaryPairing, cpp_llm_engine::core::YarnRotaryScaling)"
+0.0,597128,128,4665.1,1488.0,1376,22848,5822.8,"cpp_llm_engine::cuda::<unnamed>::swiglu_kernel(const float *, const float *, float *, unsigned long)"
+0.0,109378,1,109378.0,109378.0,109378,109378,0.0,cpp_llm_engine::cuda::<unnamed>::spatial_merge_kernel(cpp_llm_engine::cuda::CudaSpatialMergeRequest)
+0.0,33280,1,33280.0,33280.0,33280,33280,0.0,cpp_llm_engine::cuda::<unnamed>::gather_rows_kernel(cpp_llm_engine::cuda::CudaGatherRowsRequest)
+0.0,18528,12,1544.0,1408.0,1312,2560,367.2,"cpp_llm_engine::cuda::<unnamed>::dequantize_q8_0_kernel(const unsigned char *, float *, unsigned long)"

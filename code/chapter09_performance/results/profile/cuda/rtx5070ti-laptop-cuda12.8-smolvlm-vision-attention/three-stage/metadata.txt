@@ -1,0 +1,13 @@
+experiment=smolvlm-cuda-service-pipeline-profile
+workload=fixed image, question and four generated tokens per request
+batches=4
+capture_range=HTTP preparation through generation completion
+vision_gemv_path=q8-warp
+language_gemv_path=q8-warp
+vision_attention_path=three-stage
+model_asset=SmolVLM-500M-Instruct-Q8_0.gguf
+mmproj_asset=mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+image_asset=test-1.jpeg
+profiler=Nsight Systems
+correctness=PASS
+NVIDIA Nsight Systems version 2024.6.2.225-246235244400v0
