@@ -1,0 +1,22 @@
+experiment=smolvlm-cuda-q8-warp-ab
+experiment_id=EXP-MM-CUDA-04
+target=language
+device=NVIDIA GeForce RTX 5070 Ti Laptop GPU
+cuda=12.8
+vision_gemv_path=q8-warp for both paths
+transport=one SSE request per batch; remaining requests use completion
+timing_scope=service request preparation through completion, excluding model load and CPU reference
+single_vector_policy=Context GEMV selection forwarded to the batch=1 backend
+workload=fixed image and question with four generated tokens per request
+batches=1,2,4
+iterations=2
+order=adaptive-first,q8-warp-first
+baseline=adaptive Q8_0 256-thread tile 1/2/4 for the selected target
+candidate=Q8_0 single-warp tile 1/2/4/8
+correctness=CPU/CUDA token match, service lifecycle, request isolation
+model_asset=SmolVLM-500M-Instruct-Q8_0.gguf
+mmproj_asset=mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+image_asset=test-1.jpeg
+limitations=two samples per path and batch, fixed image and short output; no cross-device or long-generation claim
+finding=end-to-end candidate/baseline mean ratios are 0.750,0.824,0.813 for batches 1,2,4
+decision=adopt for the SmolVLM entry point only; post-profile confirms the generic Q8 GEMV is absent; generic CUDA defaults unchanged

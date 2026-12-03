@@ -1,0 +1,18 @@
+experiment=smolvlm-cuda-service-pipeline-profile
+experiment_id=EXP-MM-CUDA-04
+device=NVIDIA GeForce RTX 5070 Ti Laptop GPU
+cuda=12.8
+workload=fixed image, question and four generated tokens per request
+batches=1,4
+capture_range=HTTP preparation through generation completion
+vision_gemv_path=q8-warp
+language_gemv_path=q8-warp
+model_asset=SmolVLM-500M-Instruct-Q8_0.gguf
+mmproj_asset=mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+image_asset=test-1.jpeg
+profiler=Nsight Systems
+correctness=PASS
+finding=generic Q8 GEMV absent at batch 1 and 4 after forwarding the single-vector policy
+vision_attention_kernel_share_percent=52.1 at batch 1; 39.8 at batch 4
+decision=adopt Q8 warp for the SmolVLM language entry point based on the paired A/B; vision attention is the next candidate
+NVIDIA Nsight Systems version 2024.6.2.225-246235244400v0

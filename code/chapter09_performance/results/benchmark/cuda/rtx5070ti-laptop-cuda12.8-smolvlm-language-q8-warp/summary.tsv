@@ -1,0 +1,4 @@
+batch	adaptive_vision_ms	q8_warp_vision_ms	vision_ratio	adaptive_end_to_end_ms	q8_warp_end_to_end_ms	end_to_end_ratio	adaptive_prefill_ms	q8_warp_prefill_ms	prefill_ratio	adaptive_decode_ms	q8_warp_decode_ms	decode_ratio
+1	351.676	351.202	0.999	600.267	450.092	0.750	158.443	55.424	0.350	61.798	16.340	0.264
+2	836.228	796.008	0.952	1239.484	1021.716	0.824	306.382	156.196	0.510	54.390	27.336	0.503
+4	1696.444	1622.850	0.957	2495.209	2027.685	0.813	654.730	290.657	0.444	74.550	45.398	0.609
