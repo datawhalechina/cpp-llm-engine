@@ -6,8 +6,9 @@ Chapter06 定义单请求生成，Chapter07 管理 K/V 资源，Chapter08 选择
 
 | 学习线 | 本章怎样学习 | 可验证产物 |
 | --- | --- | --- |
-| A 服务生命周期 | 从准入进入等待与运行状态，再处理取消、超时、失败和统一释放 | 固定状态转换、容量结果和资源归零 |
-| B 网络与并发 | 把 Completion/SSE 映射到 ServiceCore；比较稠密、MoE 和 MLA-MoE 模型怎样复用服务生命周期 | TinyLlama/Qwen3 HTTP 验证、Qwen1.5-MoE 动态准入、DeepSeek HTTP/SSE 与指标检查 |
+| 服务生命周期 | 从准入进入等待与运行状态，再处理取消、超时、失败和统一释放 | 固定状态转换、容量结果和资源归零 |
+| 协议与并发 | 把 Completion/SSE 映射到 ServiceCore，并用异步循环连接网络线程与调度 | 协议适配测试、真实套接字回环和并发事件检查 |
+| 真实模型服务 | 连接真实分词器、模型执行器和请求上下文，沿用相同服务核心 | TinyLlama/Qwen3 HTTP 验证、Qwen1.5-MoE 动态准入、DeepSeek HTTP/SSE 与指标检查 |
 | G GPU 扩展坐标 | 保持 ServiceCore 生命周期不变，把 Executor 替换为设备后端 | TinyLlama、Qwen3 与 DeepSeek 已通过 CUDA 服务测试；DeepSeek 文本入口同时连接分页 MLA 与真实 Tokenizer |
 | M 多模态扩展坐标 | 通过请求准备器构造图文嵌入执行器，再复用同一服务生命周期 | JSON/Base64 图片、图文生成、同步/SSE 和双请求 Prefill/Decode 组批已经验证 |
 
@@ -26,16 +27,18 @@ Chapter06 定义单请求生成，Chapter07 管理 K/V 资源，Chapter08 选择
 
 ## 开始学习
 
-先沿 A 线跟踪请求所有权，再沿 B 线观察 HTTP/SSE 如何驱动同一生命周期。最后比较请求级工作线程与 Chapter08 张量组批，区分连接接入、线程重叠和模型批量执行。
+先跟踪服务核心中的请求所有权，再观察 HTTP/SSE 和并发接入怎样驱动同一生命周期，最后连接真实模型。学习并发时，对照请求级工作线程与 Chapter08 张量组批，区分连接接入、线程重叠和模型批量执行。
 
 | 顺序 | 路线 | 页面 | 先看源码 | 读完后应看到什么 |
 | --- | --- | --- | --- | --- |
-| 1 | A | [`10.1 ServiceCore 与准入`](./01_service_core.md)、[`10.2 终态释放`](./02_terminal_release.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/src/service_core.cpp"><code>service_core.cpp</code></a> | 请求怎样进入、停止并释放所有权 |
-| 2 | B | [`10.3 Transport 与 Completion`](./03_transport_completion.md)、[`10.4 SSE`](./04_sse_disconnect.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/src/http_adapter.cpp"><code>http_adapter.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/src/request_preparer.cpp"><code>request_preparer.cpp</code></a> | 输入准备、断连和写回失败怎样映射为服务请求与终态 |
-| 3 | B | [`10.5 并发与组批`](./05_concurrency_batching.md)、[`10.6 可观测性`](./06_observability.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/tests/request_worker_test.cpp"><code>request_worker_test.cpp</code></a> | 请求线程并发、张量组批和指标口径的区别 |
-| 4 | A/B | [`10.7 真实模型验证`](./07_real_model_validation.md)、[`10.8 框架对照`](./08_framework_comparison.md) | `code/engine` 真实模型入口、生态卡 | 单机服务对象怎样映射到生产框架 |
+| 1 | 服务核心 | [`10.1 ServiceCore 与准入`](./01_service_core.md)、[`10.2 终态释放`](./02_terminal_release.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/src/service_core.cpp"><code>service_core.cpp</code></a> | 请求怎样进入、停止并释放所有权 |
+| 2 | 协议与并发 | [`10.3 Transport 与 Completion`](./03_transport_completion.md)、[`10.4 SSE`](./04_sse_disconnect.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/src/http_adapter.cpp"><code>http_adapter.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/src/request_preparer.cpp"><code>request_preparer.cpp</code></a> | 输入准备、断连和写回失败怎样映射为服务请求与终态 |
+| 3 | 协议与并发 | [`10.5 并发与组批`](./05_concurrency_batching.md)、[`10.6 可观测性`](./06_observability.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/tests/request_worker_test.cpp"><code>request_worker_test.cpp</code></a> | 请求线程并发、张量组批和指标口径的区别 |
+| 4 | 真实模型与框架 | [`10.7 真实模型验证`](./07_real_model_validation.md)、[`10.8 框架对照`](./08_framework_comparison.md) | `code/engine` 真实模型入口、生态卡 | 单机服务对象怎样映射到生产框架 |
 
 ## 验证与下一步
+
+协议适配测试使用固定输入检查请求与响应；套接字回环进一步检查真实连接。真实模型服务再接入分词器和模型执行器，验证生成结果、上下文隔离与资源释放。下面三层可以分别定位协议、网络和模型接入问题。
 
 | 验收层级 | 执行入口 | 通过条件 | 适用阶段 |
 | --- | --- | --- | --- |

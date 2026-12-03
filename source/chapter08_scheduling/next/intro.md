@@ -6,8 +6,9 @@ Chapter06 用单请求状态机组织预填充、逐词元解码、采样和停�
 
 | 学习线 | 本章怎样学习 | 可验证产物 |
 | --- | --- | --- |
-| A 选择与事务 | 从固定轮转升级到词元预算、连续批处理、优先级和分块预填充 | 候选顺序、等待老化、公平推进与失败回滚 |
-| B 批量执行 | 把调度步转换为执行器批次和张量批次，再接入稠密模型或 MoE 的多个请求上下文 | 顺序/批量结果一致、位置校验和整批回滚 |
+| 调度规则与事务 | 从固定轮转升级到词元预算、连续批处理、优先级和分块预填充 | 候选顺序、等待老化、公平推进与失败回滚 |
+| 教学批执行 | 把调度步转换为带行边界、请求位置和缓存预留的批输入 | 偏移校验、重复请求拒绝和整批回滚 |
+| 真实模型组批 | 接入稠密模型或 MoE 的多个请求上下文，检查共同执行的计算 | 顺序/批量结果一致、批量 Linear 或专家分组执行与请求历史隔离 |
 | G GPU 扩展 | 保留计划与事务规则，把执行器批次交给设备后端 | 批量 Linear、按专家分组执行和重叠计划校验 |
 | M 多模态扩展 | 将视觉词元和图片处理成本纳入调度预算 | 图文请求复用服务终态；视觉成本预算留作扩展 |
 
@@ -37,14 +38,14 @@ Chapter08 聚焦中间三层。它读取 Chapter10 提供的 running 集合，�
 
 ## 开始学习
 
-先把一次执行步拆成“选择、预留、执行、提交”四个动作。阅读时始终区分三类对象：Planner 只产生候选计划，Chapter07 缓存接口管理物理资源，Executor/Runtime 才改变模型和请求状态。理解同步路径后，再看 Chunked Prefill、真实 Decode batch 和 Overlap 计划校验。
+先把一次执行步拆成“选择、预留、执行、提交”四个动作。阅读时始终区分三类对象：Planner 只产生候选计划，Chapter07 缓存接口管理物理资源，Executor/Runtime 才改变模型和请求状态。先用教学批次检查偏移、请求位置与整批回滚，再用真实模型验证多个请求是否共同进入批量 Linear 或专家分组执行。一次批接口调用只是组织入口，实际合并的计算以 08.4 的实现与测试为准。最后阅读分块预填充和重叠计划校验。
 
 | 顺序 | 路线 | 页面 | 先看源码 | 读完后应看到什么 |
 | --- | --- | --- | --- | --- |
-| 1 | A | [`08.1 调度规则与基线`](./01_scheduler_baseline.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter08_scheduling/src/scheduler.cpp"><code>scheduler.cpp</code></a> | Scheduler 读取哪些状态，固定轮转怎样建立比较基线 |
-| 2 | A | [`08.2 单步计划与连续批处理`](./02_step_batching.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter08_scheduling/src/step_scheduler.cpp"><code>step_scheduler.cpp</code></a> | 请求、词元和缓存预算怎样形成一个可提交的调度步 |
-| 3 | A | [`08.3 长输入、优先级与公平性`](./03_chunked_priority.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter08_scheduling/tests/priority_aging_test.cpp"><code>priority_aging_test.cpp</code></a> | 长输入怎样分块，等待时间怎样改变候选顺序 |
-| 4 | B | [`08.4 真实批量执行`](./04_tensor_batch.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter08_scheduling/tests/cache_transaction_test.cpp"><code>cache_transaction_test.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/engine/examples/real_tinyllama_batch_smoke.cpp"><code>real_tinyllama_batch_smoke.cpp</code></a> | 计划怎样变成批量 Linear 和分页 K/V 事务 |
+| 1 | 调度规则 | [`08.1 调度规则与基线`](./01_scheduler_baseline.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter08_scheduling/src/scheduler.cpp"><code>scheduler.cpp</code></a> | Scheduler 读取哪些状态，固定轮转怎样建立比较基线 |
+| 2 | 调度规则 | [`08.2 单步计划与连续批处理`](./02_step_batching.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter08_scheduling/src/step_scheduler.cpp"><code>step_scheduler.cpp</code></a> | 请求、词元和缓存预算怎样形成一个可提交的调度步 |
+| 3 | 调度规则 | [`08.3 长输入、优先级与公平性`](./03_chunked_priority.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter08_scheduling/tests/priority_aging_test.cpp"><code>priority_aging_test.cpp</code></a> | 长输入怎样分块，等待时间怎样改变候选顺序 |
+| 4 | 批执行接入 | [`08.4 真实批量执行`](./04_tensor_batch.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter08_scheduling/tests/cache_transaction_test.cpp"><code>cache_transaction_test.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/engine/examples/real_tinyllama_batch_smoke.cpp"><code>real_tinyllama_batch_smoke.cpp</code></a> | 计划怎样变成批量 Linear 和分页 K/V 事务 |
 | 5 | 扩展 | [`08.5 Overlap`](./05_overlap_scheduling.md)、[`08.6 框架对照`](./06_framework_comparison.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter08_scheduling/src/overlap_scheduler.cpp"><code>overlap_scheduler.cpp</code></a> | 预计算计划怎样失效，成熟框架还增加了什么 |
 
 ## 验证与下一步
