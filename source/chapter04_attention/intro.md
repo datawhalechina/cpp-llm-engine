@@ -6,8 +6,8 @@ Chapter 03 已经固定矩阵乘法的形状、布局和计算后端分层；本
 
 | 学习线 | 本章怎样学习 | 可验证产物 |
 | --- | --- | --- |
-| A 单层验证 | 用小尺寸 MHA、LayerNorm、稠密/MoE FFN 和双残差学习单层数据流，再用请求上下文连接预填充与逐词元解码 | 单层输出、MoE 路由、因果掩码、连续 K/V 追加、请求隔离和失败后状态测试 |
-| B 真实 CPU | 先用 3D/4D Q/K/V 适配器核对通用注意力布局，再比较 TinyLlama/Qwen3 稠密 Decoder、Qwen1.5-MoE 专家路由和 DeepSeek-V2-Lite MLA | 稠密、MoE、MLA 三类结构的分层 K/V、路由、logits 与真实模型证据 |
+| 小尺寸单层验证 | 用小尺寸 MHA、LayerNorm、稠密/MoE FFN 和双残差学习单层数据流，再用请求上下文连接预填充与逐词元解码 | 单层输出、MoE 路由、因果掩码、连续 K/V 追加、请求隔离和失败后状态测试 |
+| 真实 CPU 模型 | 先用 3D/4D Q/K/V 适配器核对通用注意力布局，再比较 TinyLlama/Qwen3 稠密 Decoder、Qwen1.5-MoE 专家路由和 DeepSeek-V2-Lite MLA | 稠密、MoE、MLA 三类结构的分层 K/V、路由、logits 与真实模型证据 |
 | G GPU 扩展 | 保持解码器顺序和请求状态不变，把线性层、RoPE、GQA、归一化和 FFN 换成 CUDA 后端 | TinyLlama、Qwen3 与 DeepSeek 分层对照，张量预填充、融合在线注意力与端到端 A/B |
 | M 多模态扩展 | 视觉编码器复用归一化、注意力、FFN 和双残差结构；视觉向量进入语言解码器后复用请求上下文 | SigLIP 块、视觉投影和统一嵌入序列测试 |
 
@@ -34,11 +34,11 @@ Chapter 03 已经固定矩阵乘法的形状、布局和计算后端分层；本
 
 | 顺序 | 路线 | 页面 | 先看源码 | 读完后应看到什么 |
 | --- | --- | --- | --- | --- |
-| 1 | A/B/G 公共 | [`04.1 多头注意力`](./01_multihead_attention.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/src/attention_kernel.cpp"><code>attention_kernel.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/src/mla_attention.cpp"><code>mla_attention.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/cuda/src/gqa_attention_backend.cu"><code>gqa_attention_backend.cu</code></a> | 标准 Attention、MLA、在线 Softmax 与融合 kernel 怎样逐层建立证据 |
-| 2 | A | [`04.2 层归一化与激活函数`](./02_layernorm_and_activation.md)、[`04.3 前馈网络`](./03_feedforward.md)、[`04.4 解码器层`](./04_decoder_layer.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/src/decoder_layer.cpp"><code>decoder_layer.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/src/decoder_context.cpp"><code>decoder_context.cpp</code></a> | 归一化、注意力、残差和 FFN 组成可执行解码器层，请求上下文连接预填充与解码 |
-| 3 | B | [`04.5 接入首层权重`](./05_load_first_layer.md)、[`04.6 连接真实 TinyLlama 解码器`](./06_real_tinyllama_decoder.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/model/src/real_llama_cpu_decoder.cpp"><code>real_llama_cpu_decoder.cpp</code></a> | Chapter01 权重怎样映射到 22 层 Model 与请求 Context |
-| 4 | B | [`04.7 解码器框架对照`](./07_framework_comparison.md) | [`解码器数据流图`](./04_decoder_layer.md) | 将教学层和真实模型映射到生产执行器与 GPU 计算后端 |
-| 5 | G/M | [`GPU 学习计划`](../guides/gpu_learning_plan.md)、[`多模态视觉编码器`](../extensions/multimodal/02_vision_encoder.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/cuda/src/cuda_decoder_layer.cpp"><code>cuda_decoder_layer.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/multimodal/src/vision_encoder.cpp"><code>vision_encoder.cpp</code></a> | 同一解码器骨架怎样替换计算后端或接收视觉输入 |
+| 1 | 注意力原理 | [`04.1 多头注意力`](./01_multihead_attention.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/src/attention_kernel.cpp"><code>attention_kernel.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/src/mla_attention.cpp"><code>mla_attention.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/cuda/src/gqa_attention_backend.cu"><code>gqa_attention_backend.cu</code></a> | 标准 Attention、MLA、在线 Softmax 与融合 kernel 怎样逐层建立证据 |
+| 2 | 教学解码器 | [`04.2 层归一化与激活函数`](./02_layernorm_and_activation.md)、[`04.3 前馈网络`](./03_feedforward.md)、[`04.4 解码器层`](./04_decoder_layer.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/src/decoder_layer.cpp"><code>decoder_layer.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/src/decoder_context.cpp"><code>decoder_context.cpp</code></a> | 归一化、注意力、残差和 FFN 组成可执行解码器层，请求上下文连接预填充与解码 |
+| 3 | 真实模型 | [`04.5 接入首层权重`](./05_load_first_layer.md)、[`04.6 连接真实 TinyLlama 解码器`](./06_real_tinyllama_decoder.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/model/src/real_llama_cpu_decoder.cpp"><code>real_llama_cpu_decoder.cpp</code></a> | Chapter01 权重怎样映射到 22 层 Model 与请求 Context |
+| 4 | 真实模型 | [`04.7 解码器框架对照`](./07_framework_comparison.md) | [`解码器数据流图`](./04_decoder_layer.md) | 将教学层和真实模型映射到生产执行器与 GPU 计算后端 |
+| 5 | GPU / 多模态扩展 | [`GPU 学习计划`](../guides/gpu_learning_plan.md)、[`多模态视觉编码器`](../extensions/multimodal/02_vision_encoder.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/cuda/src/cuda_decoder_layer.cpp"><code>cuda_decoder_layer.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/multimodal/src/vision_encoder.cpp"><code>vision_encoder.cpp</code></a> | 同一解码器骨架怎样替换计算后端或接收视觉输入 |
 
 ## 验证与下一步
 

@@ -6,8 +6,8 @@ Chapter06 已经固定单请求的 Prefill、Decode 和停止语义。本章接�
 
 | 学习重点 | 本章怎样学习 | 完成后检查什么 |
 | --- | --- | --- |
-| A 缓存布局 | 用小尺寸连续 K/V 建立基线，再跟踪块表、物理槽位和分页 Attention | 跨块读写正确，连续与分页输出一致，释放后的块可以安全复用 |
-| B 真实 CPU | 把 TinyLlama 的 22 层 K/V 接入同一分页事务 | 固定 token、连续/分页 logits 一致、失败回滚和终态释放 |
+| 缓存组件验证 | 用小尺寸连续 K/V 建立基线，再跟踪块表、物理槽位和分页 Attention | 跨块读写正确，连续与分页输出一致，释放后的块可以安全复用 |
+| 真实 CPU 分页 | 把 TinyLlama 的 22 层 K/V 接入同一分页事务 | 固定 token、连续/分页 logits 一致、失败回滚和终态释放 |
 | G GPU 扩展 | 保留块表和提交规则，把 CPU 分页 Attention 替换为设备计算核 | CUDA 多词元分页预填充、Radix Context 采用和双请求解码批次 |
 | M 多模态扩展 | 视觉 embedding 汇入语言 Decoder 后复用同一 K/V 生命周期 | 图文请求进入语言模型后复用同一套 K/V 管理 |
 
@@ -42,11 +42,11 @@ Chapter06 已经固定单请求的 Prefill、Decode 和停止语义。本章接�
 
 | 顺序 | 路线 | 页面 | 先看源码 | 读完后应看到什么 |
 | --- | --- | --- | --- | --- |
-| 1 | A | [`07.1 K/V 形状与连续缓存`](./01_kv_baseline.md) | Chapter04 `kv_cache.cpp` | Attention 保存什么，连续基线怎样寻址 |
-| 2 | A | [`07.2 块表与物理内存`](./02_block_mapping.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter07_kv_cache/src/block_table.cpp"><code>block_table.cpp</code></a> | 逻辑词元怎样获得物理槽位 |
-| 3 | A | [`07.3 分页 K/V 事务`](./03_paged_transaction.md) | `paged_kv_cache.cpp`、`paged_mla_cache.cpp` | 两种 Attention 历史怎样共享写入、提交、回滚和释放语义 |
-| 4 | A | [`07.4 分页 Attention`](./04_paged_attention.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter07_kv_cache/tests/paged_kv_cache_test.cpp"><code>paged_kv_cache_test.cpp</code></a> | 离散物理块为什么仍得到连续基线结果 |
-| 5 | B | [`07.5 真实模型迁移`](./05_real_model_migration.md) | `code/engine` 真实模型入口 | 真实 Decoder 怎样绑定分页数据面并保持连续路径结果 |
+| 1 | 缓存组件 | [`07.1 K/V 形状与连续缓存`](./01_kv_baseline.md) | Chapter04 `kv_cache.cpp` | Attention 保存什么，连续基线怎样寻址 |
+| 2 | 缓存组件 | [`07.2 块表与物理内存`](./02_block_mapping.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter07_kv_cache/src/block_table.cpp"><code>block_table.cpp</code></a> | 逻辑词元怎样获得物理槽位 |
+| 3 | 缓存组件 | [`07.3 分页 K/V 事务`](./03_paged_transaction.md) | `paged_kv_cache.cpp`、`paged_mla_cache.cpp` | 两种 Attention 历史怎样共享写入、提交、回滚和释放语义 |
+| 4 | 缓存组件 | [`07.4 分页 Attention`](./04_paged_attention.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter07_kv_cache/tests/paged_kv_cache_test.cpp"><code>paged_kv_cache_test.cpp</code></a> | 离散物理块为什么仍得到连续基线结果 |
+| 5 | 真实模型迁移 | [`07.5 真实模型迁移`](./05_real_model_migration.md) | `code/engine` 真实模型入口 | 真实 Decoder 怎样绑定分页数据面并保持连续路径结果 |
 | 6 | 扩展 | [`07.6 前缀复用与生产扩展`](./06_production_extensions.md) | `radix_prefix_cache.cpp`、生态卡 | CPU/CUDA 怎样共享前缀，K/V 量化怎样沿用块表和提交规则 |
 
 ## 验证与下一步

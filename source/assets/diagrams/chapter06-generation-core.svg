@@ -74,12 +74,12 @@
   <text x="700" y="430" font-size="13" text-anchor="middle" fill="#076449">未结束：Decode 上一个生成词元，再产生下一组 logits</text>
 
   <rect x="56" y="476" width="520" height="90" rx="16" fill="#ffffff" stroke="#d6e0dc"/>
-  <text x="80" y="506" font-size="14" font-weight="700" fill="#52606d">A 教学闭环</text>
+  <text x="80" y="506" font-size="14" font-weight="700" fill="#52606d">请求状态验证</text>
   <text x="80" y="532" font-size="13" fill="#52606d">确定性 logits · Greedy · 状态与回调顺序</text>
   <text x="80" y="553" font-size="12" fill="#7b8b93">固定结果使后续缓存和调度重构可比较</text>
 
   <rect x="624" y="476" width="520" height="90" rx="16" fill="#ffffff" stroke="#d6e0dc"/>
-  <text x="648" y="506" font-size="14" font-weight="700" fill="#52606d">B 真实执行闭环</text>
+  <text x="648" y="506" font-size="14" font-weight="700" fill="#52606d">真实模型生成</text>
   <text x="648" y="532" font-size="13" fill="#52606d">稠密 · MoE · MLA-MoE 共用 Runtime</text>
   <text x="648" y="553" font-size="12" fill="#7b8b93">四种模型的固定词元、文本与请求 Context 隔离</text>
 

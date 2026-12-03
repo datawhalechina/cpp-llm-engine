@@ -1,6 +1,6 @@
 # 05.7 量化实现与框架对照
 
-本章把量化拆成格式解析、分块解码、线性层执行、计算后端策略和数值 A/B。生产框架还要根据设备能力、模型层和吞吐目标选择量化路径。
+本章把量化拆成格式解析、分块解码、线性层执行、计算后端策略和数值对照。生产框架还要根据设备能力、模型层和吞吐目标选择量化路径。
 
 ## 对象映射
 
@@ -10,7 +10,7 @@
 | reference dequantize | reference quant kernels | fused 实现用什么结果校验 |
 | scalar/AVX2 fused Linear | CPU quantized GEMV/GEMM | 是否避免完整反量化中间量 |
 | `QuantizedLinearPolicy` | quantization method/backend dispatch | dtype、硬件和 shape 怎样选择实现 |
-| Decoder/ServiceCore A/B | engine accuracy/performance regression | 优化是否同时守住输出与性能 |
+| Decoder/ServiceCore 正确性与性能对照 | engine accuracy/performance regression | 优化是否同时守住输出与性能 |
 
 ## 教学实现与生产实现
 

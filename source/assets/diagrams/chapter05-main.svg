@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" role="img" aria-labelledby="title desc">
   <title id="title">Chapter 05 用同一输入比较浮点与量化线性层</title>
-  <desc id="desc">Chapter 05 位于解码器结构和生成运行时之间。A 线解释量化误差，B 线接入真实 GGUF 权重，G 线替换线性层执行后端，M 线复用 Q8_0 权重路径。</desc>
+  <desc id="desc">Chapter 05 位于解码器结构和生成运行时之间。小尺寸数值验证解释量化误差，真实权重执行接入 GGUF，GPU 扩展替换线性层执行后端，多模态扩展复用 Q8_0 权重路径。</desc>
   <defs>
     <style>text { font-family: "Noto Sans CJK SC", "Droid Sans Fallback", sans-serif !important; }</style>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
@@ -45,7 +45,7 @@
   <path d="M727 188 H844" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#arrow)"/>
 
   <!-- Parallel reference and quantized paths -->
-  <text x="54" y="278" font-size="18" font-weight="700" fill="#172033">本章核心：A 教学参考与 B 真实量化使用同一输入，再比较结果与成本</text>
+  <text x="54" y="278" font-size="18" font-weight="700" fill="#172033">本章核心：教学参考与真实量化使用同一输入，再比较结果与成本</text>
 
   <rect x="54" y="338" width="126" height="84" rx="15" fill="#ffffff" stroke="#93b6c8" stroke-width="2"/>
   <text x="117" y="369" font-size="15" font-weight="700" text-anchor="middle" fill="#28536b">浮点输入 x</text>
@@ -58,7 +58,7 @@
 
   <g text-anchor="middle">
     <rect x="270" y="294" width="170" height="72" rx="14" fill="#e8f1f7" stroke="#79a4ba"/>
-    <text x="355" y="322" font-size="14" font-weight="700" fill="#28536b">A 浮点参考</text>
+    <text x="355" y="322" font-size="14" font-weight="700" fill="#28536b">浮点参考</text>
     <text x="355" y="347" font-size="12" fill="#52606d">Float32 / reference</text>
 
     <rect x="488" y="294" width="170" height="72" rx="14" fill="#e8f1f7" stroke="#79a4ba"/>
@@ -70,7 +70,7 @@
     <text x="778" y="347" font-size="12" fill="#52606d">y_ref</text>
 
     <rect x="270" y="394" width="170" height="72" rx="14" fill="#fff0dc" stroke="#e8a765"/>
-    <text x="355" y="422" font-size="14" font-weight="700" fill="#9a4d13">B GGUF 量化权重</text>
+    <text x="355" y="422" font-size="14" font-weight="700" fill="#9a4d13">GGUF 量化权重</text>
     <text x="355" y="447" font-size="12" fill="#6f5438">整数值 + scale + block</text>
 
     <rect x="488" y="386" width="170" height="88" rx="14" fill="#c45b16" filter="url(#shadow)"/>
@@ -97,13 +97,13 @@
   <path d="M850 430 H914" fill="none" stroke="#c45b16" stroke-width="2.5" marker-end="url(#arrow-orange)"/>
 
   <rect x="54" y="500" width="1092" height="150" rx="16" fill="#ffffff" stroke="#d8e2e8"/>
-  <text x="78" y="530" font-size="14" font-weight="700" fill="#52606d">四条学习线在本章的交接点</text>
+  <text x="78" y="530" font-size="14" font-weight="700" fill="#52606d">学习阶段与扩展在本章的交接点</text>
   <g text-anchor="middle">
     <rect x="78" y="550" width="244" height="72" rx="12" fill="#e8f1f7" stroke="#79a4ba"/>
-    <text x="200" y="578" font-size="14" font-weight="700" fill="#28536b">A 教学证据</text>
+    <text x="200" y="578" font-size="14" font-weight="700" fill="#28536b">小尺寸数值验证</text>
     <text x="200" y="601" font-size="12" fill="#52606d">小 block · 误差 · 失败路径</text>
     <rect x="344" y="550" width="244" height="72" rx="12" fill="#fff0dc" stroke="#e8a765"/>
-    <text x="466" y="578" font-size="14" font-weight="700" fill="#9a4d13">B 真实执行</text>
+    <text x="466" y="578" font-size="14" font-weight="700" fill="#9a4d13">真实权重执行</text>
     <text x="466" y="601" font-size="12" fill="#6f5438">九种 GGUF 格式 · 混合量化</text>
     <rect x="610" y="550" width="244" height="72" rx="12" fill="#ecfdf5" stroke="#6db5a9"/>
     <text x="732" y="578" font-size="14" font-weight="700" fill="#0f5f59">G GPU 后端</text>

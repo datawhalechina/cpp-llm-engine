@@ -27,8 +27,8 @@ Chapter 04 已经固定解码器、注意力和 FFN 的计算结构；本章在�
 
 | 学习线 | 本章怎样学习 | 可验证产物 |
 | --- | --- | --- |
-| A 教学证据线 | 用小型 INT8 与九种 GGUF 分块的 CPU 解码证据看清缩放、反量化与误差 | 固定反量化数值、浮点/量化输出误差和失败状态 |
-| B 真实执行线 | 读取 GGUF 打包权重，将 TinyLlama、Qwen1.5-MoE 和 DeepSeek-V2-Lite 所需格式接入统一线性层 | 与 llama.cpp 对照候选分数、专家选择和贪心词元序列 |
+| 小尺寸数值验证 | 用小型 INT8 与九种 GGUF 分块的 CPU 解码证据看清缩放、反量化与误差 | 固定反量化数值、浮点/量化输出误差和失败状态 |
+| 真实权重执行 | 读取 GGUF 打包权重，将 TinyLlama、Qwen1.5-MoE 和 DeepSeek-V2-Lite 所需格式接入统一线性层 | 与 llama.cpp 对照候选分数、专家选择和贪心词元序列 |
 | G GPU 执行线 | 保持打包权重和线性层输入输出不变，单词元与小批量路径融合解码、点积和归约 | Q2_K/Q3_K/Q4_K/Q6_K/Q8_0/IQ4_NL 设备端结果；真实生成与性能证据 |
 | M 多模态复用线 | 复用 Q8_0 解码与线性层接口处理 SmolVLM 视觉权重 | 视觉编码器、投影器和语言模型权重通过真实模型测试 |
 
@@ -54,11 +54,11 @@ Chapter 04 已经固定解码器、注意力和 FFN 的计算结构；本章在�
 
 | 顺序 | 路线 | 页面 | 先看源码 | 读完后应看到什么 |
 | --- | --- | --- | --- | --- |
-| 1 | A/B 公共 | [`05.1 量化基础`](./01_quantization_basics.md)、[`05.2 量化 Tensor`](./02_extend_tensor.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/tensor.cpp"><code>tensor.cpp</code></a> | 浮点值怎样变成整数、scale 和量化误差 |
-| 2 | A→B | [`05.3 接收量化权重`](./03_load_quantized_weights.md)、[`05.4 反量化算子`](./04_dequantize_op.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/q2k_dequantize.cpp"><code>q2k_dequantize.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/iq4nl_dequantize.cpp"><code>iq4nl_dequantize.cpp</code></a> | super-block、普通 block 与非线性码表怎样恢复数值 |
-| 3 | B/G/M | [`05.5 量化线性层`](./05_linear_with_quant.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/quantized_linear_view_adapter.cpp"><code>quantized_linear_view_adapter.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/quantized_linear_policy.cpp"><code>quantized_linear_policy.cpp</code></a> | 相同线性层接口怎样连接 CPU 策略、CUDA 执行上下文和多模态 Q8_0 权重 |
-| 4 | A/B 验证 | [`05.6 精度验证`](./06_accuracy_validation.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/tests/chapter05_quantization_test.cpp"><code>chapter05_quantization_test.cpp</code></a> | 同一输入下量化输出与浮点基线的误差是否可接受 |
-| 5 | B | [`05.7 框架对照`](./07_tensorrt_gemma_vllm_comparison.md)、[`05.8 Serving Runtime 中的位置`](./08_quantization_in_serving_runtime.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/core/include/cpp_llm_engine/core/quantization_contract.h"><code>quantization_contract.h</code></a> | 量化后端怎样保持上层 Linear 和 Runtime 接口不变 |
+| 1 | 量化基础 | [`05.1 量化基础`](./01_quantization_basics.md)、[`05.2 量化 Tensor`](./02_extend_tensor.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/tensor.cpp"><code>tensor.cpp</code></a> | 浮点值怎样变成整数、scale 和量化误差 |
+| 2 | 真实格式接入 | [`05.3 接收量化权重`](./03_load_quantized_weights.md)、[`05.4 反量化算子`](./04_dequantize_op.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/q2k_dequantize.cpp"><code>q2k_dequantize.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/iq4nl_dequantize.cpp"><code>iq4nl_dequantize.cpp</code></a> | super-block、普通 block 与非线性码表怎样恢复数值 |
+| 3 | 多后端执行 | [`05.5 量化线性层`](./05_linear_with_quant.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/quantized_linear_view_adapter.cpp"><code>quantized_linear_view_adapter.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/quantized_linear_policy.cpp"><code>quantized_linear_policy.cpp</code></a> | 相同线性层接口怎样连接 CPU 策略、CUDA 执行上下文和多模态 Q8_0 权重 |
+| 4 | 精度验证 | [`05.6 精度验证`](./06_accuracy_validation.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/tests/chapter05_quantization_test.cpp"><code>chapter05_quantization_test.cpp</code></a> | 同一输入下量化输出与浮点基线的误差是否可接受 |
+| 5 | 运行时与框架 | [`05.7 框架对照`](./07_tensorrt_gemma_vllm_comparison.md)、[`05.8 Serving Runtime 中的位置`](./08_quantization_in_serving_runtime.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/core/include/cpp_llm_engine/core/quantization_contract.h"><code>quantization_contract.h</code></a> | 量化后端怎样保持上层 Linear 和 Runtime 接口不变 |
 
 ## 验证与下一步
 
