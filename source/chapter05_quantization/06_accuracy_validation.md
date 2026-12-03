@@ -25,6 +25,14 @@ assert similarity >= similarity_threshold
 | Decoder 中间量 | prompt、模型、backend policy | Attention/FFN 输出差值 | 首个偏离层和 projection |
 | 最终生成 | tokenizer、prompt、Sampler | logits 数值指标、greedy token 序列 | 误差传播是否改变决策 |
 
+## 同历史比较与自由生成分别检查什么
+
+真实 Decoder 验收分别记录初次 logits、同历史逐步 logits 和自由贪心序列。同历史对照每步给两边输入相同的参考词元，用于观察量化与累加方式的差异；自由生成则让双方各自选择下一词元，检查差异是否改变实际生成路径。两类结果使用独立 Context。
+
+若第一名不同，先读取双方 Top-5 分数、前两名分差和争议词元在两边的分数。平均误差和余弦描述整体分布，不能排除局部排序错误；分块解码、Linear 和完整模型也不能共用一个误差预算。当前 `gguf_decoder_multilayer` 仍要求四词元序列一致，诊断输出与解释见 [Chapter04 数值验收](../chapter04_attention/06_real_tinyllama_decoder.md#数值通过但首个词元不同怎样定位)。
+
+新增同历史步骤目前用初次前向门槛作诊断参考，超出时告警。把这些值升级为解码步门禁前，需要按模型与步骤校准；原有初次 logits 门槛和自由序列一致要求继续执行。
+
 ## 仓库中的验证证据
 
 Q4_K CPU reference 使用真实 TinyLlama `token_embd.weight` 与 llama.cpp reference 交叉验证；Q6_K 使用 `blk.0.ffn_down.weight` 做同类验证。Q8_0 使用合成 block 和真实 SmolVLM 路径检查 decode-and-dot、embedding-prefill 与完整 Decoder 输出。Q3_K/Q4_K/Q5_0/Q5_1/Q5_K 由固定 block 和 Qwen1.5-MoE 两层对照共同验证；layer-1 的 Q5_0 打包专家 down 和 Q4_K 共享专家 down 会经过同一 Linear policy。

@@ -92,6 +92,8 @@
 | 解码器块 | Transformer decoder block, layer | Decoder 中重复堆叠的一层计算结构，通常包含 Attention、FFN、归一化和残差；“22 层/24 层”指块数量，不是隐藏维度 | Chapter04 | [F-ATTN-02](./formulas.md#f-attn-02) |
 | 残差连接 | residual connection | 将子层输出与输入相加，形成 Transformer block 的主数据通路 | Chapter04 | - |
 | 候选分数 | logits | 模型对词表中每个候选 token 输出的未归一化分数 | Chapter04-06 | [F-SAMPLE-01](./formulas.md#f-sample-01) |
+| 同历史对照 | teacher-forced comparison | 数值验证时逐步输入相同的参考词元，使两个实现每个比较位置的词元历史一致 | [Chapter04 数值验收](../chapter04_attention/06_real_tinyllama_decoder.md#数值通过但首个词元不同怎样定位) | - |
+| 前两名分差 | top-1/top-2 margin | 第一名与第二名候选分数之差，用于观察排名对数值扰动的敏感程度 | Chapter04 数值验收 | - |
 | 余弦相似度 | cosine similarity | 用两个向量夹角衡量整体方向的一致性；接近 1 表示分量变化模式相近，但仍需结合绝对误差、Top-K 和贪心词元判断 | Foundation F11、Chapter04、09 | [F-EVAL-01](./formulas.md#f-eval-01) |
 | 最大绝对误差 | maximum absolute error, max error | 所有对应元素绝对差中的最大值，用于定位最坏偏差 | Foundation F11、Chapter03–05 | [F-EVAL-02](./formulas.md#f-eval-02) |
 | 均方根误差 | Root Mean Square Error, RMSE | 对元素误差平方取平均后开方，衡量整体误差规模并放大较大偏差 | Foundation F11、Chapter04 | [F-EVAL-02](./formulas.md#f-eval-02) |
