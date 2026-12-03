@@ -8,11 +8,14 @@
 | --- | --- |
 | `include/cpp_llm_engine/testing/test.h` | 提供不受 `NDEBUG` 影响的命名检查、前置条件和异常断言 |
 | `include/cpp_llm_engine/testing/fault_injector.h` | 按命名故障点和调用次数触发一次性或持续失败 |
+| `include/cpp_llm_engine/testing/logits_comparison.h` | 检查形状、有限值与非零范数，计算 Decoder 数值指标并稳定排序候选 |
 | `cmake/CppLlmTesting.cmake` | 为测试目标接入公共头文件，并登记 owner、证据层级和迁移状态标签 |
 | `chapter_test_contracts.json` | 记录测试源码、CMake target、所属章节、依赖章节和证据层级 |
 | `tests/testing_self_test.cpp` | 验证公共断言自身在 Release 构建中仍然工作 |
 
 `CHECK` 记录失败后继续当前用例，`REQUIRE` 在前置条件失败时停止当前用例，避免后续索引或解引用掩盖最初错误。CTest label 用于筛选证据范围，不作为测试是否通过的替代条件。
+
+`compare_logits()` 沿用完整量化 Decoder 的数值门槛，不适合作为任意算子的统一误差预算。`passed` 仅表示该数值检查通过，排名与自由序列仍需单独检查。基础设施自检覆盖近分翻转、整体指标掩盖局部排名错误、明显数值错误、NaN/Inf、空输入和词表长度不匹配；通过 Release 验收进入 CI。
 
 ## 故障注入边界
 

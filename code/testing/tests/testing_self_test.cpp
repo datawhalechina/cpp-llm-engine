@@ -3,7 +3,9 @@
 // 验证入口：以 Release 模式构建 code/testing 并运行 CTest。
 #include "cpp_llm_engine/testing/test.h"
 #include "cpp_llm_engine/testing/fault_injector.h"
+#include "cpp_llm_engine/testing/logits_comparison.h"
 
+#include <limits>
 #include <stdexcept>
 
 #ifdef NDEBUG
@@ -12,6 +14,41 @@
 
 int main() {
     cpp_llm_engine::testing::TestSuite suite("testing_self_test");
+    suite.run("logits metrics do not conflate numerical and ranking agreement", [&] {
+        using cpp_llm_engine::testing::compare_logits;
+        const std::vector<float> reference{2.0F, 1.99999F, 1.0F, 0.5F, 0.1F};
+        const auto exact = compare_logits(reference, reference);
+        CPP_LLM_CHECK(suite, exact.valid && exact.passed);
+        CPP_LLM_CHECK_EQ(suite, exact.max_abs_error, 0.0);
+        const auto flipped = compare_logits({1.99998F, 2.0F, 1.0F, 0.5F, 0.1F}, reference);
+        CPP_LLM_CHECK(suite, flipped.passed);
+        CPP_LLM_CHECK(suite, flipped.actual_top.front().first != flipped.reference_top.front().first);
+        CPP_LLM_CHECK_EQ(suite, flipped.top_overlap, 5U);
+        const auto wrong = compare_logits({-2.0F, 3.0F, 1.0F, 0.5F, 0.1F}, reference);
+        CPP_LLM_CHECK(suite, wrong.valid && !wrong.passed);
+        // 整体指标可以掩盖局部排名错误，测试锁定这一事实而非豁免序列。
+        std::vector<float> dense_reference(10000, 1.0F);
+        dense_reference[0] = 2.0F;
+        dense_reference[1] = 1.5F;
+        auto dense_actual = dense_reference;
+        std::swap(dense_actual[0], dense_actual[1]);
+        const auto local_error = compare_logits(dense_actual, dense_reference);
+        CPP_LLM_CHECK(suite, local_error.passed);
+        CPP_LLM_CHECK(suite, local_error.actual_top.front().first != local_error.reference_top.front().first);
+    });
+    suite.run("invalid logits are rejected before ranking", [&] {
+        using cpp_llm_engine::testing::compare_logits;
+        CPP_LLM_CHECK(suite, !compare_logits({}, {}).valid);
+        CPP_LLM_CHECK(suite, !compare_logits({1.0F}, {1.0F, 2.0F}).valid);
+        CPP_LLM_CHECK(suite, !compare_logits({0.0F}, {0.0F}).valid);
+        for (float value : {std::numeric_limits<float>::quiet_NaN(),
+                            std::numeric_limits<float>::infinity()}) {
+            CPP_LLM_CHECK(suite, !compare_logits({value}, {1.0F}).valid);
+            CPP_LLM_CHECK(suite, !compare_logits({1.0F}, {value}).valid);
+        }
+        const auto tie = cpp_llm_engine::testing::rank_logits({1.0F, 1.0F});
+        CPP_LLM_CHECK_EQ(suite, tie.front().first, 0U);
+    });
     suite.run("release checks and equality diagnostics remain active", [&] {
         CPP_LLM_REQUIRE(suite, true);
         CPP_LLM_CHECK_EQ(suite, 2 + 2, 4);
