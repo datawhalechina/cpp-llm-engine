@@ -11,6 +11,7 @@ batches="${CHAPTER09_SMOLVLM_PIPELINE_BATCHES:-1,2,4}"
 text_repeats="${CHAPTER09_SMOLVLM_PIPELINE_TEXT_REPEATS:-1,4}"
 iterations="${CHAPTER09_SMOLVLM_PIPELINE_ITERATIONS:-2}"
 vision_gemv_path="${CHAPTER09_SMOLVLM_PIPELINE_VISION_GEMV_PATH:-adaptive}"
+language_gemv_path="${CHAPTER09_SMOLVLM_PIPELINE_LANGUAGE_GEMV_PATH:-adaptive}"
 mmproj="${SMOLVLM_MMPROJ_PATH:-${repo_root}/llama.cpp/models/smolvlm-500m/mmproj-SmolVLM-500M-Instruct-Q8_0.gguf}"
 model="${SMOLVLM_MODEL_PATH:-${repo_root}/llama.cpp/models/smolvlm-500m/SmolVLM-500M-Instruct-Q8_0.gguf}"
 image="${SMOLVLM_IMAGE_PATH:-${repo_root}/llama.cpp/tools/mtmd/test-1.jpeg}"
@@ -48,13 +49,18 @@ for asset in "${mmproj}" "${model}" "${image}"; do
         exit 2
     fi
 done
+if [[ "${language_gemv_path}" != "adaptive" &&
+      "${language_gemv_path}" != "q8-warp" ]]; then
+    echo "CHAPTER09_SMOLVLM_PIPELINE_LANGUAGE_GEMV_PATH must be adaptive or q8-warp" >&2
+    exit 2
+fi
 
 mkdir -p "${result_dir}"
 CUDA_HOME="${cuda_home}" \
 MULTIMODAL_CUDA_BUILD_DIR="${build_dir}" \
 bash "${repo_root}/code/multimodal/scripts/run_cuda_smolvlm_context.sh" \
     "${mmproj}" "${model}" "${image}" mixed-service "${base_question}" 1 \
-    "${vision_gemv_path}" \
+    "${vision_gemv_path}" "${language_gemv_path}" \
     >"${result_dir}/build-and-smoke.txt" 2>"${result_dir}/build-and-smoke.stderr"
 grep -q '^cpu_cuda_match: true$' "${result_dir}/build-and-smoke.txt"
 grep -q '^service_metrics_match: true$' "${result_dir}/build-and-smoke.txt"
@@ -77,7 +83,7 @@ for ((run = 1; run <= iterations; ++run)); do
             echo "matrix_cell run=${run} batch=${batch} text_repeat=${repeat}"
             "${executable}" "${mmproj}" "${model}" "${image}" \
                 --mixed-service "${question}" --service-batch "${batch}" \
-                --vision-gemv "${vision_gemv_path}" \
+                --vision-gemv "${vision_gemv_path}" --language-gemv "${language_gemv_path}" \
                 >"${output}" 2>"${output%.txt}.stderr"
             grep -q '^cpu_cuda_match: true$' "${output}"
             grep -q '^service_metrics_match: true$' "${output}"
@@ -142,6 +148,7 @@ text_repeats=${text_repeats}
 iterations=${iterations}
 generated_tokens_per_request=4
 vision_gemv_path=${vision_gemv_path}
+language_gemv_path=${language_gemv_path}
 model_asset=${model##*/}
 mmproj_asset=${mmproj##*/}
 image_asset=${image##*/}
