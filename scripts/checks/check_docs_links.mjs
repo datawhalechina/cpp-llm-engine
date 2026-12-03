@@ -9,7 +9,7 @@ import {
   rmSync,
   statSync,
 } from 'node:fs'
-import { dirname, extname, join, resolve } from 'node:path'
+import { dirname, extname, join, relative, resolve } from 'node:path'
 
 const distDir = 'docs/.vitepress/dist'
 rmSync(distDir, { recursive: true, force: true })
@@ -72,6 +72,7 @@ for (const file of [
 }
 
 const linkMissing = []
+const linkedTargets = new Set()
 const markdownImagePattern = /!\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)/g
 const markdownLinkPattern = /(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+[^)]*)?\)/g
 const legacyCodeLinkPattern =
@@ -110,6 +111,7 @@ for (const file of repositoryMarkdownFiles) {
     if (/^(https?:|data:)/.test(image)) continue
 
     const target = localLinkTarget(file, image)
+    if (target) linkedTargets.add(relative(process.cwd(), target))
     if (!existsSync(target)) {
       linkMissing.push(`${file}: image ${image} -> ${target}`)
     }
@@ -120,6 +122,7 @@ for (const file of repositoryMarkdownFiles) {
 
     checkedLocalLinks += 1
     const target = localLinkTarget(file, link)
+    if (target) linkedTargets.add(relative(process.cwd(), target))
     if (!existsSync(target)) {
       linkMissing.push(`${file}: Markdown ${link} -> ${target}`)
     }
@@ -128,9 +131,26 @@ for (const file of repositoryMarkdownFiles) {
     checkedRepositoryLinks += 1
     const linkedPath = decodeURIComponent(match[1])
     const target = resolve(linkedPath)
+    linkedTargets.add(relative(process.cwd(), target))
     if (!existsSync(target)) {
       linkMissing.push(`${file}: repository ${linkedPath} -> ${target}`)
     }
+  }
+}
+
+// A local ignored asset can exist while remaining absent from a fresh checkout.
+if (linkedTargets.size > 0) {
+  const ignored = spawnSync('git', ['check-ignore', '-z', '--stdin'], {
+    input: `${[...linkedTargets].join('\0')}\0`,
+    encoding: 'utf8',
+    timeout: 10000,
+  })
+  if (ignored.error || ![0, 1].includes(ignored.status)) {
+    console.error(`Cannot check ignored documentation targets: ${ignored.error?.message ?? ignored.stderr}`)
+    process.exit(1)
+  }
+  for (const target of ignored.stdout.split('\0').filter(Boolean)) {
+    linkMissing.push(`Git-ignored link target: ${target}; publish the asset before linking it`)
   }
 }
 

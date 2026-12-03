@@ -30,7 +30,7 @@ RTX 5070 Ti Laptop、CUDA 12.8、`sm_120`，固定图片、问题文本和四词
 
 异步服务现通过内部 `snapshot().last_failure` 保留最近收集的失败请求 ID 和原因，检查器同时记录独立批次的失败原因。CPU 注入测试覆盖预填充失败、解码失败和执行异常，并检查释放后的诊断、下一个成功请求、HTTP/SSE 的通用错误响应。
 
-在顺序修正之前，完整原生单元的 Compute Sanitizer memcheck 检查报告 [0 errors](./diagnostics/smolvlm-batch1-memcheck.log)，程序全部检查通过。该工具运行不参与性能统计，也不能据此排除时序缺陷。
+在顺序修正之前，完整原生单元的 Compute Sanitizer memcheck 检查报告 [0 errors](./diagnostics/smolvlm-batch1-memcheck.txt)，程序全部检查通过。该工具运行不参与性能统计，也不能据此排除时序缺陷。
 
 静态检查发现行指针表先在默认流上传、后由非阻塞流读取，缺少显式依赖。现改为在所属执行流上传，上传源由缓存持有；GPU 测试覆盖临时数组生命周期、三种缓存键及 32 次排队收集。修正后四次独立原生 batch=1 进程均通过，原始输出保存在 `diagnostics/ordered-upload-run-1.txt` 至 `ordered-upload-run-4.txt`。
 
