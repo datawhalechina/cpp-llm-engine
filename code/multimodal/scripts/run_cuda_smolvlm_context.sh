@@ -13,6 +13,8 @@ mode="${4:-single-row}"
 question="${5:-What historic event is shown? Answer in one short sentence.}"
 service_batch="${6:-2}"
 vision_gemv_path="${7:-q8-warp}"
+language_gemv_path="${8:-q8-warp}"
+vision_attention_path="${9:-three-stage}"
 build_dir="${MULTIMODAL_CUDA_BUILD_DIR:-${TMPDIR:-/tmp}/cpp-llm-multimodal-cuda}"
 llama_cpp_root="${LLAMA_CPP_ROOT:-${repo_root}/llama.cpp}"
 llama_cpp_build_dir="${LLAMA_CPP_BUILD_DIR:-${llama_cpp_root}/build}"
@@ -26,6 +28,11 @@ done
 if [[ "${mode}" != "single-row" && "${mode}" != "full-tile" && \
       "${mode}" != "mixed-prompt" && "${mode}" != "mixed-service" ]]; then
     echo "context mode must be single-row, full-tile, mixed-prompt, or mixed-service" >&2
+    exit 2
+fi
+if [[ "${language_gemv_path}" != "adaptive" &&
+      "${language_gemv_path}" != "q8-warp" ]]; then
+    echo "language GEMV path must be adaptive or q8-warp" >&2
     exit 2
 fi
 if [[ "${vision_gemv_path}" != "adaptive" &&
@@ -42,6 +49,10 @@ cmake_options=(
     -DMULTIMODAL_CUDA_SMOLVLM_IMAGE="${image}"
     -DCMAKE_BUILD_TYPE=Release
 )
+case "${vision_attention_path}" in
+    three-stage|warp-softmax|cooperative) ;;
+    *) echo "invalid vision attention path: ${vision_attention_path}" >&2; exit 2 ;;
+esac
 if [[ "${mode}" == "mixed-prompt" || "${mode}" == "mixed-service" ]]; then
     if [[ ! -f "${llama_cpp_root}/include/llama.h" || \
           ! -d "${llama_cpp_build_dir}/bin" ]]; then
@@ -67,16 +78,19 @@ cmake --build "${build_dir}" \
 if [[ "${mode}" == "mixed-prompt" ]]; then
     "${build_dir}/multimodal_cuda_smolvlm_context_inspect" \
         "${mmproj}" "${model}" "${image}" --mixed-prompt "${question}" \
-        --vision-gemv "${vision_gemv_path}"
+        --vision-gemv "${vision_gemv_path}" --language-gemv "${language_gemv_path}" \
+        --vision-attention "${vision_attention_path}"
 elif [[ "${mode}" == "mixed-service" ]]; then
     "${build_dir}/multimodal_cuda_smolvlm_context_inspect" \
         "${mmproj}" "${model}" "${image}" --mixed-service "${question}" \
         --service-batch "${service_batch}" \
-        --vision-gemv "${vision_gemv_path}"
+        --vision-gemv "${vision_gemv_path}" --language-gemv "${language_gemv_path}" \
+        --vision-attention "${vision_attention_path}"
 elif [[ "${mode}" == "full-tile" ]]; then
     "${build_dir}/multimodal_cuda_smolvlm_context_inspect" \
         "${mmproj}" "${model}" "${image}" --full-tile \
-        --vision-gemv "${vision_gemv_path}"
+        --vision-gemv "${vision_gemv_path}" --language-gemv "${language_gemv_path}" \
+        --vision-attention "${vision_attention_path}"
 else
     ctest --test-dir "${build_dir}" \
         -R '^multimodal_cuda_smolvlm_context_test$' --output-on-failure

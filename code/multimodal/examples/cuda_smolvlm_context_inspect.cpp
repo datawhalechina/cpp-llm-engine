@@ -154,7 +154,9 @@ int main(int argc, char** argv) {
                      "[--full-tile | --mixed-prompt <question> | "
                      "--mixed-service <question>] "
                      "[--service-batch <positive integer>] "
-                     "[--vision-gemv adaptive|q8-warp]\n";
+                     "[--vision-gemv adaptive|q8-warp] "
+                     "[--language-gemv adaptive|q8-warp] "
+                     "[--vision-attention three-stage|warp-softmax|cooperative]\n";
         return 2;
     }
     bool service_mode = false;
@@ -163,6 +165,8 @@ int main(int argc, char** argv) {
     std::size_t service_batch_size = 2;
     std::string question;
     std::string vision_gemv_path = "q8-warp";
+    std::string language_gemv_path = "q8-warp";
+    std::string vision_attention_path = "three-stage";
     int option_index = 4;
     if (option_index < argc && std::string_view(argv[option_index]) == "--full-tile") {
         full_tile = true;
@@ -193,11 +197,21 @@ int main(int argc, char** argv) {
                 std::cerr << "service batch size must be between 1 and 16\n";
                 return 2;
             }
-        } else if (option == "--vision-gemv" && option_index < argc) {
-            vision_gemv_path = argv[option_index++];
-            if (vision_gemv_path != "adaptive" &&
-                vision_gemv_path != "q8-warp") {
-                std::cerr << "vision GEMV path must be adaptive or q8-warp\n";
+        } else if ((option == "--vision-gemv" || option == "--language-gemv") &&
+                   option_index < argc) {
+            auto& selected = option == "--vision-gemv"
+                ? vision_gemv_path : language_gemv_path;
+            selected = argv[option_index++];
+            if (selected != "adaptive" && selected != "q8-warp") {
+                std::cerr << "GEMV path must be adaptive or q8-warp\n";
+                return 2;
+            }
+        } else if (option == "--vision-attention" && option_index < argc) {
+            vision_attention_path = argv[option_index++];
+            if (vision_attention_path != "three-stage" &&
+                vision_attention_path != "warp-softmax" &&
+                vision_attention_path != "cooperative") {
+                std::cerr << "vision attention path must be three-stage, warp-softmax, or cooperative\n";
                 return 2;
             }
         } else {
@@ -298,6 +312,12 @@ int main(int argc, char** argv) {
     multimodal::CudaSmolvlmVisionPipeline pipeline;
     CudaTensor visual_output;
     auto status = CudaExecutionContext::create(&vision_context);
+    const auto vision_attention_kernel_path = vision_attention_path == "warp-softmax"
+        ? cpp_llm_engine::cuda::CudaVisionAttentionPath::WarpSoftmax
+        : vision_attention_path == "cooperative"
+            ? cpp_llm_engine::cuda::CudaVisionAttentionPath::CooperativeThreeStage
+            : cpp_llm_engine::cuda::CudaVisionAttentionPath::ThreeStage;
+    if (status.is_ok()) vision_context.set_vision_attention_path(vision_attention_kernel_path);
     if (status.is_ok() && vision_gemv_path == "q8-warp") {
         vision_context.set_quantized_gemv_path(
             cpp_llm_engine::cuda::CudaQuantizedGemvPath::AdaptiveQ8Warp);
@@ -322,6 +342,37 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    float vision_reference_max_error = 0.0F;
+    if (vision_attention_path != "three-stage") {
+        vision_context.set_vision_attention_path(
+            cpp_llm_engine::cuda::CudaVisionAttentionPath::ThreeStage);
+        status = pipeline.forward(
+            &vision_context, selected, positions, selected_grid, selected_grid,
+            &visual_output);
+        std::vector<float> reference(visual_embedding.size());
+        if (status.is_ok()) status = vision_context.download(
+            visual_output, reference.data(), reference.size() * sizeof(float));
+        if (status.is_ok()) status = vision_context.synchronize();
+        if (!status.is_ok()) {
+            std::cerr << "CUDA vision baseline failed: " << status.message() << '\n';
+            return 1;
+        }
+        for (std::size_t index = 0; index < reference.size(); ++index) {
+            const float difference = std::fabs(reference[index] - visual_embedding[index]);
+            if (!std::isfinite(difference)) {
+                std::cerr << "CUDA vision candidate contains non-finite values\n";
+                return 1;
+            }
+            vision_reference_max_error = std::max(vision_reference_max_error, difference);
+        }
+        if (vision_reference_max_error > 1.0e-3F) {
+            std::cerr << "CUDA vision candidate differs from baseline: "
+                      << vision_reference_max_error << '\n';
+            return 1;
+        }
+        vision_context.set_vision_attention_path(vision_attention_kernel_path);
+    }
+
     auto cpu_model = chapter01::RealLlamaCpuModel::load(model_path, 0, &error);
     auto cuda_model = cpp_llm_engine::model::RealLlamaCudaModel::load(
         model_path, 0, &error);
@@ -330,6 +381,15 @@ int main(int argc, char** argv) {
         std::cerr << "SmolVLM decoder load failed: " << error << '\n';
         return 1;
     }
+    const auto language_kernel_path = language_gemv_path == "q8-warp"
+        ? cpp_llm_engine::cuda::CudaQuantizedGemvPath::AdaptiveQ8Warp
+        : cpp_llm_engine::cuda::CudaQuantizedGemvPath::Adaptive;
+    const auto create_language_context = [&](std::size_t capacity,
+                                             std::string* context_error) {
+        auto context = cuda_model->create_context(capacity, context_error);
+        if (context != nullptr) context->set_quantized_gemv_path(language_kernel_path);
+        return context;
+    };
     cpp_llm_engine::core::DecoderEmbeddingSequence embeddings{
         visual_tokens, config.projection_dim, visual_embedding};
     std::size_t text_tokens = 0;
@@ -403,7 +463,7 @@ int main(int argc, char** argv) {
     }
 
     auto cpu_context = cpu_model->create_context();
-    auto cuda_context = cuda_model->create_context(embeddings.token_count + 4, &error);
+    auto cuda_context = create_language_context(embeddings.token_count + 4, &error);
     if (cpu_context == nullptr || cuda_context == nullptr) {
         std::cerr << "SmolVLM context creation failed: " << error << '\n';
         return 1;
@@ -522,14 +582,14 @@ int main(int argc, char** argv) {
         cuda_decode_token = std::distance(
             cuda_decode_logits.begin(),
             std::max_element(cuda_decode_logits.begin(), cuda_decode_logits.end()));
-        matched = std::isfinite(decode_maximum_error) &&
+        matched = matched && std::isfinite(decode_maximum_error) &&
             std::isfinite(decode_cosine) && decode_cosine >= 0.999 &&
             cpu_decode_token == cuda_decode_token &&
             cpu_context->token_count() == embeddings.token_count + 1 &&
             cuda_context->position() == embeddings.token_count + 1;
 #ifdef CPP_LLM_MULTIMODAL_HAS_REAL_TOKENIZER
         auto cpu_runtime_context = cpu_model->create_context();
-        auto cuda_runtime_context = cuda_model->create_context(
+        auto cuda_runtime_context = create_language_context(
             embeddings.token_count + 4, &error);
         auto cpu_executor = cpp_llm_engine::EmbeddingRequestExecutor::create(
             std::move(cpu_runtime_context), embeddings, &error);
@@ -571,7 +631,8 @@ int main(int argc, char** argv) {
         if (service_mode && matched) {
             cpp_llm_engine::CudaEmbeddingBatchRunner service_runner(
                 *cuda_model,
-                cpp_llm_engine::CudaEmbeddingPrefillPath::PackedEqualLength);
+                cpp_llm_engine::CudaEmbeddingPrefillPath::PackedEqualLength,
+                language_kernel_path);
             chapter10_serving::ServiceCore service(
                 service_batch_size, service_batch_size, {}, {}, {}, &service_runner);
             chapter10_serving::AsyncServiceLoop async_service(
@@ -724,7 +785,7 @@ int main(int argc, char** argv) {
                             request_sequence.embeddings.rows,
                             request_sequence.embeddings.cols,
                             std::move(request_sequence.embeddings.values)};
-                        auto context = cuda_model->create_context(
+                        auto context = create_language_context(
                             request_embeddings.token_count + 4, &create_error);
                         result.prepared.executor =
                             cpp_llm_engine::EmbeddingRequestExecutor::create(
@@ -799,6 +860,16 @@ int main(int argc, char** argv) {
                 writer.body.find("\"finish_reason\":\"stop\"") !=
                     std::string::npos;
             const auto service_snapshot = async_service.snapshot();
+            if (service_snapshot.last_failure) {
+                std::cerr << "SmolVLM service request failed: request_id="
+                          << service_snapshot.last_failure->request_id
+                          << " reason=" << service_snapshot.last_failure->reason << '\n';
+            }
+            if (!service_stream_match) {
+                std::cerr << "SmolVLM SSE verification failed: status="
+                          << stream_response.status_code << " response="
+                          << stream_response.body << " events=" << writer.body << '\n';
+            }
             const auto& metrics = service_snapshot.metrics;
             const auto collector_stats = preparation_collector.stats();
             service_vision_batch_calls = collector_stats.batch_calls;
@@ -833,11 +904,11 @@ int main(int argc, char** argv) {
                 metrics.generated_tokens_total == 4 * service_batch_size &&
                 service_snapshot.waiting == 0 && service_snapshot.running == 0;
             auto serial_executor_a = cpp_llm_engine::EmbeddingRequestExecutor::create(
-                cuda_model->create_context(embeddings.token_count + 4, &error),
+                create_language_context(embeddings.token_count + 4, &error),
                 embeddings,
                 &error);
             auto serial_executor_b = cpp_llm_engine::EmbeddingRequestExecutor::create(
-                cuda_model->create_context(embeddings.token_count + 4, &error),
+                create_language_context(embeddings.token_count + 4, &error),
                 embeddings,
                 &error);
             chapter06_generation::Request serial_request_a(positions);
@@ -849,6 +920,9 @@ int main(int argc, char** argv) {
                     905, serial_request_a, sampler, serial_executor_a).accepted() &&
                 serial_service.admit(
                     906, serial_request_b, sampler, serial_executor_b).accepted();
+            if (!serial_admitted) {
+                std::cerr << "SmolVLM serial context/admission failed: " << error << '\n';
+            }
             const auto serial_start = std::chrono::steady_clock::now();
             const auto serial_prefill_stats = serial_service.dispatch_step(runtime, 2048);
             const auto serial_end = std::chrono::steady_clock::now();
@@ -867,13 +941,14 @@ int main(int argc, char** argv) {
                 serial_service.inflight_size() == 0;
             cpp_llm_engine::CudaEmbeddingBatchRunner batch_runner(
                 *cuda_model,
-                cpp_llm_engine::CudaEmbeddingPrefillPath::PackedEqualLength);
+                cpp_llm_engine::CudaEmbeddingPrefillPath::PackedEqualLength,
+                language_kernel_path);
             auto batch_executor_a = cpp_llm_engine::EmbeddingRequestExecutor::create(
-                cuda_model->create_context(embeddings.token_count + 4, &error),
+                create_language_context(embeddings.token_count + 4, &error),
                 embeddings,
                 &error);
             auto batch_executor_b = cpp_llm_engine::EmbeddingRequestExecutor::create(
-                cuda_model->create_context(embeddings.token_count + 4, &error),
+                create_language_context(embeddings.token_count + 4, &error),
                 embeddings,
                 &error);
             chapter06_generation::Request batch_request_a(positions);
@@ -933,6 +1008,17 @@ int main(int argc, char** argv) {
             service_batch_released =
                 batch_service.release_terminal() == 2 &&
                 batch_service.inflight_size() == 0;
+            if (!service_batch_match) {
+                std::cerr << "SmolVLM serial/batch verification failed: "
+                          << "serial_a=" << serial_request_a.failure_reason()
+                          << " serial_b=" << serial_request_b.failure_reason()
+                          << " batch_a=" << batch_request_a.failure_reason()
+                          << " batch_b=" << batch_request_b.failure_reason()
+                          << " serial_a_tokens=" << token_array_json(serial_request_a.generated())
+                          << " batch_a_tokens=" << token_array_json(batch_request_a.generated())
+                          << " batch_b_tokens=" << token_array_json(batch_request_b.generated())
+                          << '\n';
+            }
             matched = matched && service_sync_match && service_stream_match &&
                 service_metrics_match && service_batch_match &&
                 service_batch_released;
@@ -953,6 +1039,9 @@ int main(int argc, char** argv) {
               << "prompt_mode: "
               << (mixed_prompt ? "mixed-text-vision" : "visual-only") << '\n'
               << "vision_gemv_path: " << vision_gemv_path << '\n'
+              << "vision_attention_path: " << vision_attention_path << '\n'
+              << "vision_reference_max_error: " << vision_reference_max_error << '\n'
+              << "language_gemv_path: " << language_gemv_path << '\n'
               << "visual_tokens: " << visual_tokens << '\n'
               << "text_tokens: " << text_tokens << '\n'
               << "prompt_prefix_tokens: " << prompt_prefix_tokens << '\n'
