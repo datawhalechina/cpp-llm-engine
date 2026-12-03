@@ -10,6 +10,12 @@ namespace cpp_llm_engine::cuda {
 
 class CudaStream;
 
+enum class CudaVisionAttentionPath {
+    ThreeStage,
+    WarpSoftmax,
+    CooperativeThreeStage,
+};
+
 struct CudaVisionAttentionRequest final {
     const float* query = nullptr;
     const float* key = nullptr;
@@ -28,6 +34,7 @@ CudaStatus launch_vision_attention(
     const CudaVisionAttentionRequest& request,
     float* score_workspace,
     std::size_t workspace_elements,
-    const CudaStream& stream);
+    const CudaStream& stream,
+    CudaVisionAttentionPath path = CudaVisionAttentionPath::ThreeStage);
 
 }  // namespace cpp_llm_engine::cuda

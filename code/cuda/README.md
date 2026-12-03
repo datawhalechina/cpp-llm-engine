@@ -175,7 +175,13 @@ Llama Decoder 使用独立的 RMSNorm 与 SwiGLU CUDA kernel，Residual 继续�
 
 `CudaExecutionContext::pack_rows()` 与 `unpack_rows()` 在设备内把多个请求的 `[D]` Tensor 和 `[B,D]` 批量 Tensor 相互转换。首版为每行提交一次 D2D；当前实现把行地址组成设备指针表，再由单个批量 Kernel 完成一次打包或拆包。相同行集合的指针表随 `CudaExecutionContext` 持久复用，避免每层重复上传元数据。接口先完成全部 shape 检查；调用方必须先保证各请求 stream 的源数据已经完成。它为共享 RMSNorm/Linear 提供数据交接，不负责请求调度、K/V 所有权或失败回滚。模型创建 Batch Workspace 时按最大上下文预留三阶段 Attention score 和页表临时空间，避免 Decode 位置增长触发逐步扩容。
 
+## 视觉注意力候选
+
+视觉 Attention 独立使用 `CudaVisionAttentionPath`，不复用语言因果 Attention 的路径枚举。默认 `ThreeStage` 保留完整 Score 工作区；显式 `WarpSoftmax` 只改 Softmax 的 Warp 协作归约，`CooperativeThreeStage` 再改 Q/K 点积的线程映射。`CudaExecutionContext::set_vision_attention_path()` 将配置传给视觉后端。组件测试覆盖独立 CPU 公式、双图片边界、非整 Warp 维度与 1024-token 两轮正反顺序比较；组件时间用于筛选候选，真实服务 A/B 尚待完成，默认值保持原状。
+
 ## 合成单层 Decoder
+
+`CudaExecutionContext` 的量化实现选择同时传给 `quantized_linear()` 和 `quantized_linear_batch()`。单向量接口在后端等价于 `batch=1`，仍保留原有元素数检查。这样同一请求最后一次 LM Head 和中间层批量 Linear 使用相同策略；单向量测试、非整 tile 测试与真实服务剖析共同验证该选择。
 
 `CudaDecoderLayer` 按 `RMSNorm -> QKV Linear -> RoPE -> KV append -> GQA -> O Linear -> Residual -> RMSNorm -> gate/up -> SwiGLU -> down -> Residual` 编排已有 backend。权重由 Model 侧只读 Tensor 提供，KV Cache 仍由请求持有，层对象只持有可复用中间 Tensor。
 

@@ -106,6 +106,21 @@ int main() {
               2.0e-4F);
     }
 
+    for (const auto path : {
+             cpp_llm_engine::cuda::CudaVisionAttentionPath::WarpSoftmax,
+             cpp_llm_engine::cuda::CudaVisionAttentionPath::CooperativeThreeStage}) {
+        context.set_vision_attention_path(path);
+        CHECK(block.forward(&context, device_input, &output).is_ok());
+        CHECK(context.download(
+            output, actual.data(), actual.size() * sizeof(float)).is_ok());
+        CHECK(context.synchronize().is_ok());
+        for (std::size_t index = 0; index < actual.size(); ++index) {
+            CHECK(std::fabs(actual[index] - expected.output.values[index]) <= 2.0e-4F);
+        }
+    }
+    context.set_vision_attention_path(
+        cpp_llm_engine::cuda::CudaVisionAttentionPath::ThreeStage);
+
     multimodal::CudaSiglipBlockWorkspace workspace;
     CHECK(multimodal::CudaSiglipBlockWorkspace::create(
         tokens, hidden, heads, feed_forward, &workspace).is_ok());

@@ -785,7 +785,7 @@ core::Status CudaExecutionContext::vision_attention_batch(
     if (!workspace_status.is_ok()) return workspace_status;
     return launch_vision_attention(
         request, static_cast<float*>(workspace_.data()),
-        request.score_count(), stream_).to_core_status();
+        request.score_count(), stream_, vision_attention_path_).to_core_status();
 }
 
 core::Status CudaExecutionContext::swiglu(
@@ -928,13 +928,15 @@ core::Status CudaExecutionContext::quantized_linear(
         return core::Status::error(
             "quantized_linear requires input/output element counts matching weights");
     }
-    return cuda_quantized_gemv_backend().compute(
+    return cuda_quantized_gemv_backend().compute_batch(
         weights,
         static_cast<const float*>(input.data()),
+        1,
         input_elements,
         static_cast<float*>(output->data()),
         output_elements,
-        stream_).to_core_status();
+        stream_,
+        quantized_gemv_path_).to_core_status();
 }
 
 core::Status CudaExecutionContext::quantized_linear_batch(
@@ -1581,6 +1583,14 @@ void CudaExecutionContext::set_quantized_gemv_path(
 
 CudaQuantizedGemvPath CudaExecutionContext::quantized_gemv_path() const {
     return quantized_gemv_path_;
+}
+
+void CudaExecutionContext::set_vision_attention_path(CudaVisionAttentionPath path) {
+    vision_attention_path_ = path;
+}
+
+CudaVisionAttentionPath CudaExecutionContext::vision_attention_path() const {
+    return vision_attention_path_;
 }
 
 core::Status CudaExecutionContext::paged_gqa_attention(

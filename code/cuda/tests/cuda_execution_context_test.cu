@@ -8,10 +8,14 @@
 #include <cuda_runtime_api.h>
 
 #include <array>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <iostream>
 #include <limits>
 #include <utility>
+#include <vector>
 
 #define CHECK(condition)                                                        \
     do {                                                                        \
@@ -22,6 +26,108 @@
         }                                                                       \
     } while (false)
 
+int check_vision_attention(std::size_t batch, std::size_t tokens,
+                           std::size_t heads, std::size_t dimension,
+                           bool measure = false) {
+    using namespace cpp_llm_engine::cuda;
+    using cpp_llm_engine::core::DType;
+    const std::size_t elements = batch * tokens * heads * dimension;
+    std::vector<float> query(elements), key(elements), value(elements);
+    for (std::size_t index = 0; index < elements; ++index) {
+        query[index] = static_cast<float>(static_cast<int>(index % 19) - 9) * 0.15F;
+        key[index] = static_cast<float>(static_cast<int>(index % 23) - 11) * 0.1F;
+        value[index] = static_cast<float>(static_cast<int>(index % 17) - 8) * 0.2F +
+            static_cast<float>(index / (tokens * heads * dimension));
+    }
+    std::vector<float> expected(elements);
+    if (!measure) {
+        std::vector<double> scores(tokens);
+        for (std::size_t image = 0; image < batch; ++image) {
+            for (std::size_t token = 0; token < tokens; ++token) {
+                for (std::size_t head = 0; head < heads; ++head) {
+                    const std::size_t row = (image * tokens + token) * heads + head;
+                    for (std::size_t other = 0; other < tokens; ++other) {
+                        double dot = 0.0;
+                        const std::size_t other_row =
+                            (image * tokens + other) * heads + head;
+                        for (std::size_t d = 0; d < dimension; ++d) {
+                            dot += static_cast<double>(query[row * dimension + d]) *
+                                key[other_row * dimension + d];
+                        }
+                        scores[other] = dot / std::sqrt(static_cast<double>(dimension));
+                    }
+                    const double maximum = *std::max_element(scores.begin(), scores.end());
+                    double sum = 0.0;
+                    for (double& score : scores) { score = std::exp(score - maximum); sum += score; }
+                    for (std::size_t d = 0; d < dimension; ++d) {
+                        double result = 0.0;
+                        for (std::size_t other = 0; other < tokens; ++other) {
+                            const std::size_t other_row =
+                                (image * tokens + other) * heads + head;
+                            result += scores[other] / sum * value[other_row * dimension + d];
+                        }
+                        expected[row * dimension + d] = static_cast<float>(result);
+                    }
+                }
+            }
+        }
+    }
+    CudaExecutionContext context;
+    CHECK(CudaExecutionContext::create(&context).is_ok());
+    CHECK(context.vision_attention_path() == CudaVisionAttentionPath::ThreeStage);
+    CudaTensor q, k, v, output;
+    const std::vector<std::size_t> shape{batch * tokens, heads, dimension};
+    for (auto* tensor : {&q, &k, &v, &output}) {
+        CHECK(CudaTensor::create_contiguous(shape, DType::Float32, tensor).is_ok());
+    }
+    CHECK(context.upload(&q, query.data(), elements * sizeof(float)).is_ok());
+    CHECK(context.upload(&k, key.data(), elements * sizeof(float)).is_ok());
+    CHECK(context.upload(&v, value.data(), elements * sizeof(float)).is_ok());
+    std::vector<float> actual(elements);
+    const int runs = measure ? 2 : 1;
+    for (int run = 0; run < runs; ++run) {
+        for (int order = 0; order < 3; ++order) {
+            const int selected = run == 0 ? order : 2 - order;
+            const CudaVisionAttentionPath paths[]{
+                CudaVisionAttentionPath::ThreeStage,
+                CudaVisionAttentionPath::WarpSoftmax,
+                CudaVisionAttentionPath::CooperativeThreeStage};
+            const char* names[]{"three-stage", "warp-softmax", "cooperative"};
+            context.set_vision_attention_path(paths[selected]);
+            CHECK(context.vision_attention_batch(q, k, v, batch, tokens, &output).is_ok());
+            CHECK(context.synchronize().is_ok());
+            const int iterations = measure ? 3 : 1;
+            const auto started = std::chrono::steady_clock::now();
+            for (int iteration = 0; iteration < iterations; ++iteration) {
+                CHECK(context.vision_attention_batch(q, k, v, batch, tokens, &output).is_ok());
+            }
+            CHECK(context.synchronize().is_ok());
+            const double milliseconds = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - started).count() / iterations;
+            CHECK(context.download(output, actual.data(), elements * sizeof(float)).is_ok());
+            CHECK(context.synchronize().is_ok());
+            if (measure && run == 0 && order == 0) expected = actual;
+            float maximum_error = 0.0F;
+            for (std::size_t index = 0; index < elements; ++index) {
+                CHECK(std::isfinite(actual[index]));
+                maximum_error = std::max(maximum_error, std::fabs(actual[index] - expected[index]));
+            }
+            CHECK(maximum_error <= 2.0e-4F);
+            if (measure) {
+                std::cout << "vision_attention_ab run=" << run + 1
+                          << " path=" << names[selected]
+                          << " batch=" << batch << " tokens=" << tokens
+                          << " mean_ms=" << milliseconds
+                          << " max_error=" << maximum_error << '\n';
+            }
+        }
+    }
+    CHECK(!context.vision_attention_batch(q, k, v, batch + 1, tokens, &output).is_ok());
+    CHECK(!context.vision_attention_batch(q, k, v, batch, 0, &output).is_ok());
+    CHECK(!context.vision_attention_batch(q, k, v, batch, tokens, nullptr).is_ok());
+    return 0;
+}
+
 int main() {
     using cpp_llm_engine::core::DType;
     using cpp_llm_engine::core::DeviceKind;
@@ -31,6 +137,12 @@ int main() {
     int device_count = 0;
     CHECK(cudaGetDeviceCount(&device_count) == cudaSuccess);
     CHECK(device_count > 0);
+    CHECK(check_vision_attention(1, 1, 1, 1) == 0);
+    CHECK(check_vision_attention(2, 3, 2, 5) == 0);
+    CHECK(check_vision_attention(2, 33, 3, 37) == 0);
+    CHECK(check_vision_attention(2, 129, 2, 64) == 0);
+    CHECK(check_vision_attention(1, 1024, 12, 64, true) == 0);
+    CHECK(check_vision_attention(4, 1024, 12, 64, true) == 0);
     CHECK(!CudaExecutionContext::create(nullptr).is_ok());
     CHECK(!CudaTensor::create_contiguous({}, DType::Float32, nullptr).is_ok());
 

@@ -14,6 +14,7 @@
 #include "cpp_llm_engine/cuda/device_buffer.h"
 #include "cpp_llm_engine/cuda/mla_attention_backend.h"
 #include "cpp_llm_engine/cuda/quantized_gemv_backend.h"
+#include "cpp_llm_engine/cuda/vision_attention_backend.h"
 
 #include <cstddef>
 #include <vector>
@@ -317,6 +318,8 @@ public:
     CudaAttentionPath attention_path() const;
     void set_quantized_gemv_path(CudaQuantizedGemvPath path);
     CudaQuantizedGemvPath quantized_gemv_path() const;
+    void set_vision_attention_path(CudaVisionAttentionPath path);
+    CudaVisionAttentionPath vision_attention_path() const;
 
     std::size_t workspace_capacity_bytes() const;
     std::size_t workspace_allocation_count() const;
@@ -338,6 +341,8 @@ private:
     CudaWorkspace workspace_;
     std::vector<RowPointerTable> row_pointer_tables_;
     CudaAttentionPath attention_path_ = CudaAttentionPath::ThreeStage;
+    CudaVisionAttentionPath vision_attention_path_ =
+        CudaVisionAttentionPath::ThreeStage;
     CudaQuantizedGemvPath quantized_gemv_path_ =
         CudaQuantizedGemvPath::Adaptive;
 };

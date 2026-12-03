@@ -480,6 +480,46 @@ int main() {
     }
     context.set_quantized_gemv_path(
         cpp_llm_engine::cuda::CudaQuantizedGemvPath::AdaptiveQ8Warp);
+    CHECK(context.quantized_linear(q8_0_weights, input, &output).is_ok());
+    CHECK(context.download(
+        output, output_host.data(), output_host.size() * sizeof(float)).is_ok());
+    CHECK(context.synchronize().is_ok());
+    for (std::size_t index = 0; index < output_host.size(); ++index) {
+        CHECK(close_enough(output_host[index], q8_0_expected[index]));
+    }
+    for (const std::size_t candidate_batch : {1U, 2U, 7U, 9U}) {
+        std::vector<float> candidate_input(candidate_batch * 256);
+        for (std::size_t row = 0; row < candidate_batch; ++row) {
+            for (std::size_t col = 0; col < 256; ++col) {
+                candidate_input[row * 256 + col] =
+                    input_host[col] * static_cast<float>(row + 1);
+            }
+        }
+        const auto expected = cpu_linear_batch(
+            q8_0_decoded, 2, 256, candidate_input, candidate_batch);
+        CudaTensor candidate_input_device;
+        CudaTensor candidate_output_device;
+        CHECK(CudaTensor::create_contiguous(
+            {candidate_batch, 256}, DType::Float32,
+            &candidate_input_device).is_ok());
+        CHECK(CudaTensor::create_contiguous(
+            {candidate_batch, 2}, DType::Float32,
+            &candidate_output_device).is_ok());
+        CHECK(context.upload(
+            &candidate_input_device, candidate_input.data(),
+            candidate_input.size() * sizeof(float)).is_ok());
+        CHECK(context.quantized_linear_batch(
+            q8_0_weights, candidate_input_device,
+            &candidate_output_device).is_ok());
+        std::vector<float> actual(candidate_batch * 2);
+        CHECK(context.download(
+            candidate_output_device, actual.data(),
+            actual.size() * sizeof(float)).is_ok());
+        CHECK(context.synchronize().is_ok());
+        for (std::size_t index = 0; index < actual.size(); ++index) {
+            CHECK(close_enough(actual[index], expected[index]));
+        }
+    }
     CHECK(context.quantized_linear_batch(
         q8_0_weights, batch_input, &batch_output).is_ok());
     CHECK(context.download(

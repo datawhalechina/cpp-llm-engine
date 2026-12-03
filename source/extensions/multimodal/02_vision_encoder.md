@@ -40,6 +40,20 @@ Attention Softmax：每行只覆盖所属图片的 T 个位置
 
 ![SigLIP 首个 Block 的 CPU 计算路径](../../assets/diagrams/siglip-first-block.svg)
 
+## 视觉 Attention 的线程映射与访存
+
+CUDA 参考实现按 Score、Softmax、Value 三阶段执行。Q/K/V 使用 `[B*T,H,D]` 布局，Score 工作区使用 `[B,T,H,T]`。例如 `T=1024`、`H=12`、Float32 时，Score 工作区每张图需要 `48 MiB`；一次处理四张图就是 `192 MiB`，各层重复使用同一工作区。
+
+| 阶段 | 参考线程映射 | 访存特点 | 显式候选 |
+| --- | --- | --- | --- |
+| Score | 一个线程计算一个 Q/K 点积，循环读取 D | 相邻线程对应不同 key token，K 地址相隔 `H*D` 个元素 | 一个 Warp 分担同一个点积，各 lane 读取连续的 D 维，再归约 |
+| Softmax | 一个线程循环处理一行 T 个分数 | 相邻线程处理不同整行，地址相隔 T 个元素 | 一个 Warp 处理一行，各 lane 按步长 32 读取连续片段并归约最大值与分母 |
+| Value | 一个线程计算一个输出维度 | 相邻线程通常读取同一 token 的连续维度 | 本轮保持原实现 |
+
+`ThreeStage` 保留三阶段参考实现，`WarpSoftmax` 只替换归一化线程映射，`CooperativeThreeStage` 再替换 Score 点积映射。三个版本执行相同的双向注意力公式，图片间仍由各自的 T 个位置隔离。候选继续使用完整 Score 工作区，尚未减少二次方存储；它们也不是融合 Attention 或 FlashAttention 的完整实现。
+
+先用独立 CPU 公式验证小形状、非整 Warp 维度和双图片隔离，再在 1024-token 负载下比较相同输入的输出与组件耗时。组件改善后还要进入真实图文服务的端到端 A/B，才能决定是否替换默认路径。
+
 ## 为什么逐层加载
 
 教学 CPU 路径把 Q8_0 权重解码为 Float32 参考值。若同时展开全部视觉层，会长期持有大量临时权重；weight provider 因此按层执行：
