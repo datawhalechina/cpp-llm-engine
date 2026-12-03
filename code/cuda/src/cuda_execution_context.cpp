@@ -223,8 +223,10 @@ core::Status CudaExecutionContext::find_or_create_row_pointer_table(
     const std::size_t bytes = host_pointers.size() * sizeof(void*);
     CudaStatus status = DeviceBuffer::allocate(bytes, &table.device_pointers);
     if (status.is_ok()) {
-        status = table.device_pointers.copy_from_host(
-            host_pointers.data(), bytes);
+        // 指针表上传与后续行收集必须在同一执行流中有序。
+        // 缓存持有主机数组，保证异步上传期间源地址仍然有效。
+        status = table.device_pointers.copy_from_host_async(
+            table.host_pointers.data(), bytes, stream_);
     }
     if (!status.is_ok()) return status.to_core_status();
     row_pointer_tables_.push_back(std::move(table));

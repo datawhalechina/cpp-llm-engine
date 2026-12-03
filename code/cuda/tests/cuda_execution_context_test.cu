@@ -251,6 +251,34 @@ int main() {
     CHECK(!context.pack_rows({&row_a, &row_b}, &batch).is_ok());
     CHECK(!context.unpack_rows(batch, {&row_a, nullptr, &row_c}).is_ok());
 
+    // 临时指针数组退出作用域后，上传源仍由缓存持有；缓存增长不移动其数据。
+    std::vector<CudaTensor> queued_batches(32);
+    std::vector<std::array<float, 12>> queued_results(32);
+    for (auto& queued : queued_batches) {
+        CHECK(CudaTensor::create_contiguous({3, 4}, DType::Float32, &queued).is_ok());
+    }
+    for (std::size_t iteration = 0; iteration < queued_batches.size(); ++iteration) {
+        std::vector<const CudaTensor*> temporary_rows{&row_a, &row_b, &row_c};
+        std::rotate(temporary_rows.begin(),
+                    temporary_rows.begin() + iteration % 3, temporary_rows.end());
+        CHECK(context.pack_rows(temporary_rows, &queued_batches[iteration]).is_ok());
+    }
+    for (std::size_t iteration = 0; iteration < queued_batches.size(); ++iteration) {
+        CHECK(context.download(queued_batches[iteration], queued_results[iteration].data(),
+                               sizeof(queued_results[iteration])).is_ok());
+    }
+    CHECK(context.synchronize().is_ok());
+    CHECK(context.row_pointer_table_count() == 3);
+    for (std::size_t iteration = 0; iteration < queued_results.size(); ++iteration) {
+        for (std::size_t row = 0; row < 3; ++row) {
+            for (std::size_t column = 0; column < 4; ++column) {
+                const std::size_t source_row = (row + iteration % 3) % 3;
+                CHECK(queued_results[iteration][row * 4 + column] ==
+                      replacement_batch[source_row * 4 + column]);
+            }
+        }
+    }
+
     CudaTensor gathered;
     CudaTensor scattered;
     CHECK(CudaTensor::create_contiguous({2, 4}, DType::Float32, &gathered).is_ok());
