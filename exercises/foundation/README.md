@@ -68,9 +68,9 @@ bash exercises/foundation/run_all.sh
 
 已经熟悉 C++ 类和所有权时，推荐顺序是：`FQ01 -> FQ02 -> FQ04 -> FQ05 -> FQ03 -> FQ06 -> FQ08 -> FQ12 -> FQ18 -> FQ17 -> FQ07 -> FQ09 -> FQ11 -> FQ13 -> FQ14 -> FQ15 -> FQ16 -> FQ19 -> FQ22 -> FQ21 -> FQ23`。
 
-C++ 基础较弱时，先完成 [`F00 C++ 就绪自测`](/foundation/00_cpp_readiness)，再按 `FQ02 -> FQ05 -> FQ07 -> FQ04 -> FQ01 -> FQ03 -> FQ08 -> FQ12` 学习。这个顺序先练容器、边界和 FIFO，再引入构建、移动所有权和共享视图。之后接 `FQ06 -> FQ18 -> FQ17`，最后进入 Runtime 综合练习。准备学习 GPU 时加入 `FQ10` 和 `FQ20`。
+C++ 基础较弱时，先完成 [`F00 C++ 就绪自测`](/foundation/00_cpp_readiness)，再按 `FQ02 -> FQ05 -> FQ07 -> FQ04 -> FQ01 -> FQ03 -> FQ08 -> FQ12` 学习。这个顺序先练容器、边界和 FIFO，再引入构建、移动所有权和共享视图。之后接 `FQ06 -> FQ18 -> FQ17`，再进入 Runtime 综合练习；阅读 Chapter09 时按需完成 `FQ21 -> FQ23` 的性能方法。准备学习 GPU 时加入 `FQ10` 和 `FQ20`。
 
-完成前 3 道弱基础练习即可进入 Chapter00；希望理解 Generation Runtime 的学习者继续完成 Runtime 综合练习；已有 GPU 基础的学习者再做 FQ10。
+能独立编译和运行小程序后即可进入 Chapter00；基础较弱时，先用前三道起步练习达到这个状态。希望理解 Generation Runtime 的学习者继续完成 Runtime 综合练习；准备学习 GPU 时再加入对应选修。
 
 ## CPU / GPU 题库资产对照
 

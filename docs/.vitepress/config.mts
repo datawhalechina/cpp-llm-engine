@@ -146,6 +146,7 @@ function createSidebar() {
             collapsed: true,
             items: [
               { text: numberedText(1, '导读'), link: '/foundation/intro' },
+              { text: '知识地图与源码索引', link: '/foundation/knowledge_map' },
               { text: numberedText(1.5, '正文与练习映射'), link: '/foundation/exercise_map' },
               { text: numberedText(1.6, 'C++ 就绪自测'), link: '/foundation/00_cpp_readiness' },
               { text: numberedText(2, 'C++ 基础'), link: '/foundation/01_cxx_basics' },

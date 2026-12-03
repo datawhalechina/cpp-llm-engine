@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620" role="img" aria-labelledby="title desc">
+  <title id="title">对象、所有权与模板</title>
+  <desc id="desc">先分清谁释放资源，再判断代码是在编译时生成还是在运行时选择。每行用带文字的箭头连接语法、工程方法和代码对象。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#54776d"/></marker>
+    <style>.title{font:700 27px 'Noto Sans CJK SC',sans-serif;fill:#173832}.sub{font:400 15px 'Noto Sans CJK SC',sans-serif;fill:#526b64}.head{font:700 18px 'Noto Sans CJK SC',sans-serif;fill:#173832}.small{font:400 14px 'Noto Sans CJK SC',sans-serif;fill:#526b64}.edge{font:400 13px 'Noto Sans CJK SC',sans-serif;fill:#526b64}.line{stroke:#54776d;stroke-width:2;fill:none;marker-end:url(#arrow)}</style>
+  </defs>
+  <rect width="1200" height="620" rx="20" fill="#f7f4ec"/>
+  <text x="48" y="52" class="title">对象、所有权与模板</text>
+  <text x="48" y="82" class="sub">先分清谁释放资源，再判断代码是在编译时生成还是在运行时选择</text>
+  <text x="64" y="125" class="small">读到的语法或操作</text><text x="470" y="125" class="small">表达的工程规则</text><text x="876" y="125" class="small">代码中的用途</text>
+  <rect x="48" y="155" width="292" height="106" rx="12" fill="#fff0ce" stroke="#adc4ba"/>
+  <text x="66" y="192" class="head">构造、析构、移动</text><text x="66" y="224" class="small">F01 · FQ01 / FQ12</text>
+  <rect x="454" y="155" width="292" height="106" rx="12" fill="#dcece5" stroke="#adc4ba"/>
+  <text x="472" y="192" class="head">RAII 与独占所有权</text><text x="472" y="224" class="small">unique_ptr 转移资源</text>
+  <rect x="860" y="155" width="292" height="106" rx="12" fill="#f5faf7" stroke="#adc4ba"/>
+  <text x="878" y="192" class="head">Context / Workspace</text><text x="878" y="224" class="small">随所有者销毁释放</text>
+  <path d="M340 213H452" class="line"/><text x="396" y="198" text-anchor="middle" class="edge">表达</text>
+  <path d="M746 213H858" class="line"/><text x="802" y="198" text-anchor="middle" class="edge">用于</text>
+  <rect x="48" y="300" width="292" height="106" rx="12" fill="#fff0ce" stroke="#adc4ba"/>
+  <text x="66" y="337" class="head">shared_ptr 与偏移</text><text x="66" y="369" class="small">F01 · FQ08</text>
+  <rect x="454" y="300" width="292" height="106" rx="12" fill="#dcece5" stroke="#adc4ba"/>
+  <text x="472" y="337" class="head">共享 storage 生命周期</text><text x="472" y="369" class="small">句柄共享，数值不复制</text>
+  <rect x="860" y="300" width="292" height="106" rx="12" fill="#f5faf7" stroke="#adc4ba"/>
+  <text x="878" y="337" class="head">Tensor 与切片</text><text x="878" y="369" class="small">根对象销毁后视图仍存活</text>
+  <path d="M340 358H452" class="line"/><text x="396" y="343" text-anchor="middle" class="edge">管理</text>
+  <path d="M746 358H858" class="line"/><text x="802" y="343" text-anchor="middle" class="edge">用于</text>
+  <rect x="48" y="445" width="292" height="106" rx="12" fill="#fff0ce" stroke="#adc4ba"/>
+  <text x="66" y="482" class="head">类模板、函数模板</text><text x="66" y="514" class="small">F01 · FQ08 选做</text>
+  <rect x="454" y="445" width="292" height="106" rx="12" fill="#dcece5" stroke="#adc4ba"/>
+  <text x="472" y="482" class="head">编译时实例化</text><text x="472" y="514" class="small">类型参数与常量参数</text>
+  <rect x="860" y="445" width="292" height="106" rx="12" fill="#f5faf7" stroke="#adc4ba"/>
+  <text x="878" y="482" class="head">类型化访问与计算核</text><text x="878" y="514" class="small">from_vector&lt;T&gt; / BatchTile</text>
+  <path d="M340 503H452" class="line"/><text x="396" y="488" text-anchor="middle" class="edge">通过</text>
+  <path d="M746 503H858" class="line"/><text x="802" y="488" text-anchor="middle" class="edge">生成</text>
+</svg>

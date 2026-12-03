@@ -2,6 +2,8 @@
 
 下表连接 Foundation 正文、对应题目、验证目标和主线出口。题目要求、starter、编译命令和验收标准见 [`Foundation Exercises`](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/README.md)。
 
+想从源码写法反查基础内容时使用[知识地图](./knowledge_map.md)；本页继续按正文组织练习，避免重复维护语法索引。
+
 | 正文 | 题目 | 关系 | 题目验证什么 | 主线出口 |
 | --- | --- | --- | --- | --- |
 | [F00 C++ 就绪自测](./00_cpp_readiness.md) | - | 入口自测 | 函数、容器、引用、类和单文件编译是否就绪 | Foundation 弱基础路线 |
@@ -20,3 +22,5 @@
 | [F13 性能测量](./13_performance_measurement.md) | [`FQ21`](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/problems/fq21_paired_benchmark/README.md)、[`FQ23`](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/problems/fq23_memory_pipeline/README.md) | 直接练习 | 预热、配对顺序、正确性门禁、中位数与内存原因指标 | Chapter02、09 |
 
 F03 的环境排查通过 CUDA probe 验证；F07 的 `cuBLAS` 和 F12 的真实资源对象通过 `code/cuda` 验证，CUDA Graph、CUB 和 NCCL 作为原理阅读；F08 的 `state_dict -> ModelLoader` 由 Chapter01 的真实 Loader 验证。
+
+智能指针与模板的概念入口集中在 [F01](./01_cxx_basics.md)：FQ01/FQ12 练习独占所有权，FQ08 练习共享存储；FQ08 的选做层进一步把 MiniTensor 改为类模板，并由学习者补充两种元素类型的测试。该选做层不改变默认 Float32 验收。

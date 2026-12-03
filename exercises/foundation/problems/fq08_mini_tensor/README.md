@@ -30,6 +30,12 @@ bash scripts/workflows/check_foundation_answer.sh /tmp/fq08-answer/main.cpp
 - L1：使用共享所有权保存数组生命周期。
 - L2：增加“根对象先销毁、view 后使用”的测试。
 
+## 选做：把 MiniTensor 改为类模板
+
+完成 Float32 版本后，可将其改为 `template <typename T> class MiniTensor`，让 `MiniTensor<float>` 和 `MiniTensor<int>` 使用同一套切片和边界检查。先阅读 [F01 类模板与函数模板](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/foundation/01_cxx_basics.md#类模板与函数模板)。
+
+保留原有 Float32 验收，再为整数类型重复验证读写、切片共享和“根对象先销毁、视图后使用”。模板只改变元素类型，所有权、偏移和范围检查规则保持一致。该选做扩展由学习者补充测试，默认题库仍验证原有 Float32 版本。
+
 ## 主线映射
 
 对应 [`foundation/09_minimal_cpp_cuda_project`](/foundation/09_minimal_cpp_cuda_project)、[`chapter01 Tensor 对象`](/chapter01_tensor_loader/01_tensor_object) 和 [`chapter02_tensor_ops/03_slice`](/chapter02_tensor_ops/03_slice)。

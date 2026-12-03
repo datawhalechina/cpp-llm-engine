@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620" role="img" aria-labelledby="title desc">
+  <title id="title">任务提交、同步与完成</title>
+  <desc id="desc">线程共享进程内存；队列、互斥与完成通知分别解决不同问题。每行用带文字的箭头连接语法、工程方法和代码对象。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#54776d"/></marker>
+    <style>.title{font:700 27px 'Noto Sans CJK SC',sans-serif;fill:#173832}.sub{font:400 15px 'Noto Sans CJK SC',sans-serif;fill:#526b64}.head{font:700 18px 'Noto Sans CJK SC',sans-serif;fill:#173832}.small{font:400 14px 'Noto Sans CJK SC',sans-serif;fill:#526b64}.edge{font:400 13px 'Noto Sans CJK SC',sans-serif;fill:#526b64}.line{stroke:#54776d;stroke-width:2;fill:none;marker-end:url(#arrow)}</style>
+  </defs>
+  <rect width="1200" height="620" rx="20" fill="#f7f4ec"/>
+  <text x="48" y="52" class="title">任务提交、同步与完成</text>
+  <text x="48" y="82" class="sub">线程共享进程内存；队列、互斥与完成通知分别解决不同问题</text>
+  <text x="64" y="125" class="small">读到的语法或操作</text><text x="470" y="125" class="small">表达的工程规则</text><text x="876" y="125" class="small">代码中的用途</text>
+  <rect x="48" y="155" width="292" height="106" rx="12" fill="#fff0ce" stroke="#adc4ba"/>
+  <text x="66" y="192" class="head">线程与 Lambda</text><text x="66" y="224" class="small">F10 · 捕获的对象须存活</text>
+  <rect x="454" y="155" width="292" height="106" rx="12" fill="#dcece5" stroke="#adc4ba"/>
+  <text x="472" y="192" class="head">有界任务队列</text><text x="472" y="224" class="small">限制容量，传递任务</text>
+  <rect x="860" y="155" width="292" height="106" rx="12" fill="#f5faf7" stroke="#adc4ba"/>
+  <text x="878" y="192" class="head">Worker 执行</text><text x="878" y="224" class="small">取出后释放队列锁</text>
+  <path d="M340 213H452" class="line"/><text x="396" y="198" text-anchor="middle" class="edge">提交到</text>
+  <path d="M746 213H858" class="line"/><text x="802" y="198" text-anchor="middle" class="edge">交给</text>
+  <rect x="48" y="300" width="292" height="106" rx="12" fill="#fff0ce" stroke="#adc4ba"/>
+  <text x="66" y="337" class="head">mutex / unique_lock</text><text x="66" y="369" class="small">F10 · FQ22</text>
+  <rect x="454" y="300" width="292" height="106" rx="12" fill="#dcece5" stroke="#adc4ba"/>
+  <text x="472" y="337" class="head">共享队列和停止状态</text><text x="472" y="369" class="small">同一把锁保护访问</text>
+  <rect x="860" y="300" width="292" height="106" rx="12" fill="#f5faf7" stroke="#adc4ba"/>
+  <text x="878" y="337" class="head">condition_variable</text><text x="878" y="369" class="small">等待时重新检查谓词</text>
+  <path d="M340 358H452" class="line"/><text x="396" y="343" text-anchor="middle" class="edge">保护</text>
+  <path d="M746 358H858" class="line"/><text x="802" y="343" text-anchor="middle" class="edge">供其检查</text>
+  <rect x="48" y="445" width="292" height="106" rx="12" fill="#fff0ce" stroke="#adc4ba"/>
+  <text x="66" y="482" class="head">执行结果或异常</text><text x="66" y="514" class="small">F04 / F10</text>
+  <rect x="454" y="445" width="292" height="106" rx="12" fill="#dcece5" stroke="#adc4ba"/>
+  <text x="472" y="482" class="head">一次性终态记录</text><text x="472" y="514" class="small">完成、失败、取消或超时</text>
+  <rect x="860" y="445" width="292" height="106" rx="12" fill="#f5faf7" stroke="#adc4ba"/>
+  <text x="878" y="482" class="head">完成通知与 join</text><text x="878" y="514" class="small">请求等待结果，所有者回收线程</text>
+  <path d="M340 503H452" class="line"/><text x="396" y="488" text-anchor="middle" class="edge">转换为</text>
+  <path d="M746 503H858" class="line"/><text x="802" y="488" text-anchor="middle" class="edge">用于</text>
+</svg>
