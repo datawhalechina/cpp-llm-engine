@@ -137,6 +137,45 @@ DeepSeek 量化 GEMV 使用两级证据。格式矩阵固定权重形状与批�
 
 ## 结果目录
 
+视觉 Attention 使用独立的三路径对照，固定视觉与语言 GEMV 为 `q8-warp`，只切换 `three-stage`、`warp-softmax` 和 `cooperative`：
+
+```bash
+CUDA_HOME=/usr/local/cuda-12.8 \
+bash code/chapter09_performance/scripts/run_cuda_smolvlm_attention_ab.sh
+```
+
+默认覆盖 batch 1/2/4 和两轮反向顺序，保存 `paired.tsv`、`summary.tsv`、原始输出、资产校验值和设备信息。每个单元检查 CPU/CUDA 与跨路径词元一致、同步/SSE、组批和资源释放。初始视觉数值对照在服务计时之外，性能采用仍需检查逐轮和端到端比例。可用 `CHAPTER09_SMOLVLM_ATTENTION_BATCHES`、`CHAPTER09_SMOLVLM_ATTENTION_ROUNDS` 和 `CHAPTER09_SMOLVLM_ATTENTION_RESULT_DIR` 调整实验。
+
+脚本还检查二进制是否包含本机原生 cubin，保存设备代码列表、可执行文件校验值和未提交的代码差异。代码快照用 Node.js 序列化为 JSON，因此该专项实验也需要仓库文档工具使用的 Node.js 环境。EXP-MM-CUDA-05 的 `sm_120` 矩阵中，Warp Softmax 的端到端比例为 `0.877/0.890/0.914`；batch=4 的 Nsight Systems 显示视觉 Softmax 从约 `170.5 ms` 降到 `9.9 ms`。候选已通过 18 个单元，但前置检查曾出现一次尚未定位的服务失败，默认仍为三阶段。完整条件和失败记录见[实验分析](./results/benchmark/cuda/rtx5070ti-laptop-cuda12.8-smolvlm-vision-attention/analysis.md)。
+
+性能剖析脚本另接受 `CHAPTER09_SMOLVLM_PIPELINE_PROFILE_ATTENTION_PATH`，默认 `three-stage`；指定候选时仍需显式固定视觉与语言 GEMV，保持与配对实验相同的实现组合。
+
+Q8_0 配对脚本默认比较视觉路径。比较语言端时，固定视觉为已经验证的 `q8-warp`，仅切换语言 Context 与批工作区：
+
+```bash
+CUDA_HOME=/usr/local/cuda-12.8 \
+CHAPTER09_SMOLVLM_Q8_WARP_TARGET=language \
+CHAPTER09_SMOLVLM_Q8_WARP_BATCHES=1,2,4 \
+CHAPTER09_SMOLVLM_Q8_WARP_RESULT_DIR=/tmp/cpp-llm-smolvlm-language-q8-ab \
+bash code/chapter09_performance/scripts/run_cuda_smolvlm_q8_warp_ab.sh
+```
+
+`paired.tsv` 同时保留视觉、语言 Prefill、Decode 与端到端值，`summary.tsv` 给出配对均值和候选/基线比例。脚本检查 CPU/CUDA 和跨实现的生成词元；执行通过与性能采用分别判定。两种实验使用不同的默认结果目录，避免互相覆盖。
+
+EXP-MM-CUDA-04 已完成上述语言对照：batch 1/2/4 的端到端均值比例为 `0.750/0.824/0.813`，词元与终态释放一致。修复单向量接口的路径传递后重新采样，优化后 batch 1/4 剖析确认通用 Q8_0 GEMV 已消失；SmolVLM 运行入口采用 `q8-warp`，实验脚本继续显式构造两条路径。
+
+优化后的原因复测也要固定两个选择。例如保持视觉为 `q8-warp`，检查语言候选的 batch 1/4：
+
+```bash
+CUDA_HOME=/usr/local/cuda-12.8 \
+CHAPTER09_SMOLVLM_PIPELINE_PROFILE_VISION_GEMV_PATH=q8-warp \
+CHAPTER09_SMOLVLM_PIPELINE_PROFILE_LANGUAGE_GEMV_PATH=q8-warp \
+CHAPTER09_SMOLVLM_PIPELINE_PROFILE_RESULT_DIR=/tmp/cpp-llm-smolvlm-language-q8-profile \
+bash code/chapter09_performance/scripts/run_cuda_smolvlm_pipeline_profile.sh
+```
+
+阶段矩阵对应使用 `CHAPTER09_SMOLVLM_PIPELINE_VISION_GEMV_PATH` 和 `CHAPTER09_SMOLVLM_PIPELINE_LANGUAGE_GEMV_PATH`。矩阵与剖析脚本默认都显式选择 `adaptive`，保留原始基线；服务运行入口的默认配置与实验基线分别维护。
+
 | 路径 | 保存内容 | 是否参与决策 |
 | --- | --- | --- |
 | `results/raw/` | 未聚合的逐轮样本 | 是 |

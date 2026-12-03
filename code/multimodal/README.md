@@ -131,6 +131,10 @@ Projector 先按 `dy -> dx -> hidden` 顺序把相邻 `4x4` 个 Encoder token �
 
 ## 请求阶段与 Runtime 衔接
 
+视觉 Attention 的独立候选由 `CudaExecutionContext::set_vision_attention_path()` 选择。`WarpSoftmax` 保留 Score/Value，`CooperativeThreeStage` 进一步让一个 Warp 共同计算 Q/K 点积；两者都保留图片边界和完整 Score 工作区。检查器使用 `--vision-attention three-stage|warp-softmax|cooperative`，运行脚本的第九个位置参数对应同一选择，默认仍为 `three-stage`。两条候选已通过真实完整 tile 的嵌入误差检查、四词元 CPU/CUDA 对照，以及双请求同步/SSE、组批与终态释放。原理与访存分析见[视觉编码器](../../source/extensions/multimodal/02_vision_encoder.md#视觉-attention-的线程映射与访存)。
+
+检查器支持 `--language-gemv adaptive|q8-warp`，运行脚本的第八个位置参数对应同一选择。该配置同时传给请求 Context、Packed Prefill 工作区和 Decode 工作区，单向量 LM Head 也使用相同选择；视觉端由独立的 `--vision-gemv` 控制。EXP-MM-CUDA-04 固定视觉实现、对语言路径做 batch 1/2/4 反向顺序配对，端到端均值比例为 `0.750/0.824/0.813`，生成词元和服务终态一致。SmolVLM 入口因此默认使用 `q8-warp`；显式传入 `adaptive` 可复现语言基线，通用 CUDA Context 和其他模型的默认配置保持原值。
+
 `MultimodalStageRecorder` 依次记录图片解码、动态切图、prompt tokenize、Vision Encoder、Projector、embedding 组装、语言模型 Prefill 和 Decode。Vision Encoder、Projector 与 Decode 可在一个请求内重复调用，因此指标同时保留累计耗时和调用次数。
 
 CUDA HTTP 检查器还从真实 `CudaEmbeddingBatchRunner` 读取 Prefill/Decode 的批次数、请求数和累计时间。`--service-batch N` 显式控制并发请求数；Chapter09 的阶段矩阵使用 batch `1/2/4` 和不同文本长度采集原始样本。

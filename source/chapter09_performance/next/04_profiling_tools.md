@@ -29,6 +29,20 @@ perf report
 
 `perf stat` 先观察指令、周期、分支和缓存总体情况，`perf record/report` 再定位函数热点。两者仍需使用相同模型、输入和构建类型，不能把采样报告本身当作端到端收益。
 
+## 先核对构建产物
+
+设备架构与编译选项也是实验条件。编译日志里的 `-arch=native` 表示按构建时可见的 GPU 选择目标；如果构建时设备不可见，CUDA 12.8 可能警告并使用默认架构。之后只在有 GPU 的终端重新运行程序，不会自动重编旧目标文件。
+
+正式采样前，记录 Toolkit、编译选项与二进制校验值，并检查实际设备代码：
+
+```bash
+"$CUDA_HOME/bin/nvcc" --version
+"$CUDA_HOME/bin/cuobjdump" --list-elf <executable>
+sha256sum <executable>
+```
+
+本机原生实验应确认产物包含目标 GPU 的设备代码，再运行同一二进制的基线与候选。交叉构建则按部署设备指定架构，并记录 PTX 或设备代码的实际组成；架构选择见 [F03](../../foundation/03_cuda_environment_basics.md#选择目标-gpu-架构)。
+
 ## 同步边界决定测到什么
 
 CPU 计时通常在函数返回后完成；CUDA Kernel launch 是异步的，只测 launch 前后会得到提交开销，而不是 Kernel 执行时间。GPU 阶段测量需要 Event 或明确同步，端到端测量还要包括必要的数据搬运和调度成本。
@@ -153,4 +167,3 @@ ncu --set basic \
 ## 记录 GPU 运行状态
 
 消费级 GPU 会随电源模式、温度和其他进程改变时钟。实验至少记录 GPU 名称、驱动、CUDA Toolkit、图形/显存时钟、功耗、温度和利用率；采集前后状态差异明显时，不把两轮墙钟结果直接归因于代码变化。`nvidia-smi` 快照只能描述采样时刻，严格实验还需要固定电源环境并持续采样。
-

@@ -41,6 +41,8 @@
 
 “异步 API”不等于流水线已经异步。普通 pageable Host 内存可能触发 staging；复用 pinned buffer 时，如果 CPU 在传输完成前覆盖内容，也会破坏正确性。元数据长期不变时，优先把它上传一次并在设备端复用；输入持续变化时，再使用具有明确槽位和完成事件的 pinned ring buffer。
 
+一次看似同步的 H2D 调用，也不自动建立另一个非阻塞流的读取依赖。CUDA 的普通主机内存可能先进入暂存区，函数返回时设备 DMA 尚未结束；具体语义见 [CUDA API 同步行为](https://docs.nvidia.com/cuda/archive/12.5.0/cuda-runtime-api/api-sync-behavior.html)。例如持久化行指针表应在所属执行流上传，再由同一流启动行收集；上传期间的主机数组也必须由缓存持有。这样既减少重复建表，又明确了“上传完成后才能读取”的顺序。
+
 ## 用持久化资源减少重复工作
 
 持久化 workspace 按稳定 shape 保存中间 Tensor、指针表和批执行缓冲区。它解决的是重复分配与重复建表，不负责跨请求共享可变状态。
@@ -99,3 +101,9 @@ CPU 学习者可以先完成 [`FQ23 内存流水线`](https://github.com/datawha
 Q8_0 每个量化块只有 32 个元素。旧内核使用 256 个线程处理一个输出行，每轮只有首个 Warp 解码当前块，其余 Warp 主要等待归约。候选内核改用一个 Warp 覆盖一个块，并让 `1/2/4/8` 行输入共享解码后的权重。微基准先确认 batch 1/2/4/8 全部改善；真实 SmolVLM 再用 batch 1/2/4、两轮反向顺序配对，视觉阶段分别降至基线的 `42.8%/55.5%/51.7%`，端到端降至 `56.8%/64.0%/61.3%`。词元、请求隔离和终态释放均一致，因此视觉入口采用单 Warp 路径，原 `adaptive` 路径保留为回归基线。
 
 优化后 batch 4 的计算核时间不再由一个通用 Q8_0 内核独占：视觉单 Warp Q8_0 占 `36.2%`，语言 Context 的通用 Q8_0 占 `29.9%`，视觉 Score/Softmax/Value 合计约 `32.2%`。热点迁移说明候选按设计生效；后续若继续优化，应分别评估视觉 Attention 和语言 Q8_0，而不是继续压缩已低于毫秒级的行调度。完整证据见 [EXP-MM-CUDA-03](../../reference/experiment_assets.md#exp-mm-cuda-03)。
+
+语言 Q8_0 的对照固定视觉实现，只改变语言计算核。这里需要同时配置每个请求的 Context 和批处理工作区：串行 Prefill 使用前者，Packed Prefill 与批量 Decode 使用后者。若只切换一处，得到的就是混合配置，无法回答完整语言路径是否改善。运行入口提供独立的 `--vision-gemv` 和 `--language-gemv`，结果分别记录两个选择。
+
+还应检查单向量与批量接口是否真正使用同一个选择。首轮语言候选剖析中，batch 1 的最后一次 LM Head 仍出现通用 Q8_0 内核：单向量 `quantized_linear()` 没有把 Context 的路径传给后端，而批量接口已经传入。修复后让单向量走带路径参数的 `batch=1` 后端调用，再补 CPU 对照并重新采样。这个例子中，正确性测试负责检查结果，Nsight 则帮助确认实现选择是否完整生效。
+
+重新采集的 batch 1/2/4 配对中，语言 Prefill 均值降至基线的 `35.0%/51.0%/44.4%`，Decode 降至 `26.4%/50.3%/60.9%`，端到端降至 `75.0%/82.4%/81.3%`。优化后 batch 1/4 的服务时间线里通用 Q8_0 GEMV 已消失，视觉 Attention 的 Score/Softmax/Value 合计占计算核时间约 `52.1%/39.8%`。因此 SmolVLM 入口采用语言单 Warp 路径，并保留 `adaptive` 基线；下一候选是视觉 Attention。固定图片、四词元输出和本机设备的证据见 [EXP-MM-CUDA-04](../../reference/experiment_assets.md#exp-mm-cuda-04)。

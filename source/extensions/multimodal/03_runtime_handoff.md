@@ -49,6 +49,8 @@ Prompt 解析产生文本片段和图片片段。文本词元经过 Token Embedd
 
 ## 服务与性能边界
 
+视觉与语言计算核使用独立配置。当前 SmolVLM 入口两者均默认选择 Q8_0 单 Warp 路径；`--vision-gemv adaptive` 和 `--language-gemv adaptive` 分别保留旧实现。语言路径同时配置请求 Context 与批量工作区，覆盖 Prefill、单向量 LM Head 和批量 Decode。batch 1/2/4 的语言优化使端到端均值降至基线的约 `75%/82%/81%`，原始样本和优化后剖析见 [EXP-MM-CUDA-04](../../reference/experiment_assets.md#exp-mm-cuda-04)。
+
 阶段指标分别记录图片解码、动态切图、Prompt 分词、Vision Encoder、Projector、嵌入组装和语言 Prefill。共享模型权重、请求中间量与进程 RSS 使用不同口径，比较前需要固定负载和统计范围。
 
 图片请求包含问题、媒体类型和 Base64 数据。多模态请求准备收集器负责大小限制、解码与预处理，并在短窗口内把同网格图片送入一次视觉 batch；随后拆分输出、创建每请求 Executor。Chapter10 管理准入、Completion/SSE、断连和资源释放。后续增加 multipart、图片缓存或网格分桶时，仍复用相同准备边界。

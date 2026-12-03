@@ -175,9 +175,11 @@ Llama Decoder 使用独立的 RMSNorm 与 SwiGLU CUDA kernel，Residual 继续�
 
 `CudaExecutionContext::pack_rows()` 与 `unpack_rows()` 在设备内把多个请求的 `[D]` Tensor 和 `[B,D]` 批量 Tensor 相互转换。首版为每行提交一次 D2D；当前实现把行地址组成设备指针表，再由单个批量 Kernel 完成一次打包或拆包。相同行集合的指针表随 `CudaExecutionContext` 持久复用，避免每层重复上传元数据。接口先完成全部 shape 检查；调用方必须先保证各请求 stream 的源数据已经完成。它为共享 RMSNorm/Linear 提供数据交接，不负责请求调度、K/V 所有权或失败回滚。模型创建 Batch Workspace 时按最大上下文预留三阶段 Attention score 和页表临时空间，避免 Decode 位置增长触发逐步扩容。
 
+指针表首次上传与后续行收集均进入该 Context 的非阻塞流，上传源由 `RowPointerTable::host_pointers` 持有至缓存释放。普通主机内存上的同步 H2D 调用返回，并不构成另一个非阻塞流的设备依赖，因此不能先在默认流上传，再让执行流直接读取。Context 测试用临时参数数组、三种行顺序和 32 次排队收集验证缓存增长、源生命周期与结果；原始 SmolVLM 偶发失败是否与此风险同源仍需独立确认。
+
 ## 视觉注意力候选
 
-视觉 Attention 独立使用 `CudaVisionAttentionPath`，不复用语言因果 Attention 的路径枚举。默认 `ThreeStage` 保留完整 Score 工作区；显式 `WarpSoftmax` 只改 Softmax 的 Warp 协作归约，`CooperativeThreeStage` 再改 Q/K 点积的线程映射。`CudaExecutionContext::set_vision_attention_path()` 将配置传给视觉后端。组件测试覆盖独立 CPU 公式、双图片边界、非整 Warp 维度与 1024-token 两轮正反顺序比较；组件时间用于筛选候选，真实服务 A/B 尚待完成，默认值保持原状。
+视觉 Attention 独立使用 `CudaVisionAttentionPath`，不复用语言因果 Attention 的路径枚举。默认 `ThreeStage` 保留完整 Score 工作区；显式 `WarpSoftmax` 只改 Softmax 的 Warp 协作归约，`CooperativeThreeStage` 再改 Q/K 点积的线程映射。`CudaExecutionContext::set_vision_attention_path()` 将配置传给视觉后端。组件测试覆盖独立 CPU 公式、双图片边界、非整 Warp 维度与 1024-token 两轮正反顺序比较。EXP-MM-CUDA-05 已完成原生架构的真实服务对照与原因剖析；候选有性能改善，但前置服务检查有一次未定位失败，默认值保持原状。证据与适用范围见[实验分析](../chapter09_performance/results/benchmark/cuda/rtx5070ti-laptop-cuda12.8-smolvlm-vision-attention/analysis.md)。
 
 ## 合成单层 Decoder
 
