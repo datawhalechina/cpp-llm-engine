@@ -32,8 +32,8 @@
   </g>
   <path d="M416 142H495M705 142H784" stroke="#8fb8b0" stroke-width="2.5" marker-end="url(#arrow)"/>
 
-  <text x="44" y="224" font-family="'Noto Sans SC', sans-serif" font-size="17" font-weight="700" fill="#123047">A 教学闭环：先用二维地址建立直觉</text>
-  <text x="1156" y="224" font-family="'Noto Sans SC', sans-serif" font-size="12" text-anchor="end" fill="#64748b">B 真实执行：1D 参数 · 2D 矩阵 · 3D Q/K/V · 4D 注意力/KV</text>
+  <text x="44" y="224" font-family="'Noto Sans SC', sans-serif" font-size="17" font-weight="700" fill="#123047">小尺寸练习：先用二维地址建立直觉</text>
+  <text x="1156" y="224" font-family="'Noto Sans SC', sans-serif" font-size="12" text-anchor="end" fill="#64748b">高维布局：1D 参数 · 2D 矩阵 · 3D Q/K/V · 4D 注意力/KV</text>
 
   <g filter="url(#shadow)" font-family="'Noto Sans SC', sans-serif">
     <rect x="44" y="246" width="330" height="210" rx="16" fill="#fffdf8" stroke="#d8d1c3"/>
@@ -84,7 +84,7 @@
   <text x="990" y="555" font-family="'Noto Sans SC', sans-serif" font-size="13" text-anchor="end" fill="#ccfbf1">三个对象都引用这里，不复制数值</text>
 
   <rect x="178" y="610" width="402" height="42" rx="21" fill="#fffdf8" stroke="#d8d1c3"/>
-  <text x="379" y="636" font-family="'Noto Sans SC', sans-serif" font-size="13" text-anchor="middle" fill="#526271">B 跨章输入：存储基址 + 布局（TensorViewRef）</text>
+  <text x="379" y="636" font-family="'Noto Sans SC', sans-serif" font-size="13" text-anchor="middle" fill="#526271">跨章输入：存储基址 + 布局（TensorViewRef）</text>
   <rect x="600" y="610" width="422" height="42" rx="21" fill="#fff0cf" stroke="#d79a27"/>
-  <text x="811" y="636" font-family="'Noto Sans SC', sans-serif" font-size="13" text-anchor="middle" fill="#75400d">A→B：非连续时用连续化接口显式复制</text>
+  <text x="811" y="636" font-family="'Noto Sans SC', sans-serif" font-size="13" text-anchor="middle" fill="#75400d">执行接口：非连续时用连续化接口显式复制</text>
 </svg>

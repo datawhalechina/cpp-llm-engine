@@ -10,9 +10,9 @@ Foundation 准备了构建和测试能力；本章先使用 `llama.cpp` 加载 T
 
 | 学习线 | 本章怎样学习 | 可验证产物 |
 | --- | --- | --- |
-| A 准备检查线 | 编译仓库内最小程序，确认 C++、CMake、路径和脚本入口可用 | `smoke check passed` 与明确的失败位置 |
-| B 真实基线线 | 构建 llama.cpp，下载 TinyLlama GGUF，并运行一次真实分词与生成 | 可重复执行的真实 prompt、token 和生成结果 |
-| C 架构扩展线 | 保持 llama.cpp 入口不变，切换 Qwen3、Qwen1.5-MoE 或 DeepSeek-V2-Lite GGUF | 稠密、MoE 与 MLA 模型的外部运行坐标 |
+| 环境检查 | 编译仓库内最小程序，确认 C++、CMake、路径和脚本入口可用 | `smoke check passed` 与明确的失败位置 |
+| 外部真实推理 | 构建 llama.cpp，下载 TinyLlama GGUF，并运行一次真实分词与生成 | 可重复执行的真实 prompt、token 和生成结果 |
+| 可选模型对照 | 保持 llama.cpp 入口不变，切换 Qwen3、Qwen1.5-MoE 或 DeepSeek-V2-Lite GGUF | 稠密、MoE 与 MLA 模型的外部运行坐标 |
 
 ![Chapter 00 主图：真实推理基线](../assets/diagrams/chapter00-main.svg)
 
@@ -28,11 +28,11 @@ bash code/chapter00_quickstart/run.sh
 
 | 顺序 | 路线 | 页面 | 读完后应看到什么 |
 | --- | --- | --- | --- |
-| 1 | A/B 公共 | [`00.1 检查本地环境`](./01_environment_setup.md) | C++、CMake 和 CPU 运行条件可用 |
-| 2 | B | [`00.2 构建 llama.cpp 外部基线`](./02_clone_and_build_llamacpp.md) | `llama.cpp` 可执行文件构建完成 |
-| 3 | B/C | [`00.3 选择并准备真实模型`](./03_download_tinyllama.md) | 默认 TinyLlama 可读取，并知道何时选择 Qwen3 或 MoE |
-| 4 | B | [`00.4 运行第一次真实推理`](./04_first_inference.md) | 真实分词器处理输入文本，模型生成非空结果 |
-| 5 | A/B 公共 | [`00.5 排查首次运行问题`](./05_troubleshooting.md) | 能按环境、路径、模型和运行参数排查失败 |
+| 1 | 环境与排错 | [`00.1 检查本地环境`](./01_environment_setup.md) | C++、CMake 和 CPU 运行条件可用 |
+| 2 | 外部真实推理 | [`00.2 构建 llama.cpp 外部基线`](./02_clone_and_build_llamacpp.md) | `llama.cpp` 可执行文件构建完成 |
+| 3 | 真实模型准备 | [`00.3 选择并准备真实模型`](./03_download_tinyllama.md) | 默认 TinyLlama 可读取，并知道何时选择 Qwen3 或 MoE |
+| 4 | 外部真实推理 | [`00.4 运行第一次真实推理`](./04_first_inference.md) | 真实分词器处理输入文本，模型生成非空结果 |
+| 5 | 环境与排错 | [`00.5 排查首次运行问题`](./05_troubleshooting.md) | 能按环境、路径、模型和运行参数排查失败 |
 
 ## 验证与下一步
 

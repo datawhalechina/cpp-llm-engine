@@ -4,13 +4,13 @@
 
 Chapter 00 已经用 llama.cpp 跑通 TinyLlama，证明模型文件、分词器和运行环境可用；本章开始建立教程自己的输入对象，把模型文件转换为配置、权重张量和模型对象，把用户文本转换为词元编号（token ID）。Chapter 02 会继续学习张量怎样共享存储和改变观察方式。
 
-这里的 C 表示模型架构扩展：在相同文件读取链上增加新的元数据字段、权重名称和结构约束。它与 G 设备执行、M 多模态输入属于不同扩展维度。
+模型架构扩展在相同文件读取链上增加新的元数据字段、权重名称和结构约束。它与 G 设备执行、M 多模态输入属于不同扩展维度。
 
 | 学习线 | 本章怎样学习 | 可验证产物 |
 | --- | --- | --- |
-| A 小尺寸验证 | 用小型 CIE1 文件、固定测试数据和教学分词器分开观察格式、加载过程与输入错误 | 可检查的张量、错误文件拒绝和词元编号 |
-| B 真实模型加载 | 读取 TinyLlama GGUF 的模型元数据、真实分词器信息和权重目录；用 Qwen3 检查第二种稠密架构 | `ModelConfig`、张量映射、稠密解码器权重布局和真实文件检查 |
-| C 架构扩展坐标 | 用 Qwen1.5-MoE 检查专家权重，用 DeepSeek-V2-Lite 检查 MLA 与混合层 | 可供模型执行层读取的 MoE 与 MLA 分层权重对象 |
+| 小尺寸验证 | 用小型 CIE1 文件、固定测试数据和教学分词器分开观察格式、加载过程与输入错误 | 可检查的张量、错误文件拒绝和词元编号 |
+| 真实模型加载 | 读取 TinyLlama GGUF 的模型元数据、真实分词器信息和权重目录；用 Qwen3 检查第二种稠密架构 | `ModelConfig`、张量映射、稠密解码器权重布局和真实文件检查 |
+| 模型架构扩展 | 用 Qwen1.5-MoE 检查专家权重，用 DeepSeek-V2-Lite 检查 MLA 与混合层 | 可供模型执行层读取的 MoE 与 MLA 分层权重对象 |
 | G GPU 扩展坐标 | 复用主机侧 GGUF 解析结果，再由 CUDA 适配器上传权重 | `code/cuda` 中的设备权重验证 |
 | M 多模态扩展坐标 | 复用 GGUF 读取器解析视觉投影元数据与权重载荷 | `code/multimodal` 中的 mmproj 结构与视觉权重验证 |
 
@@ -40,11 +40,11 @@ Chapter 00 已经用 llama.cpp 跑通 TinyLlama，证明模型文件、分词器
 
 | 顺序 | 路线 | 页面 | 先看源码 | 读完后应看到什么 |
 | --- | --- | --- | --- | --- |
-| 1 | A/B 公共 | [`01.1 张量对象`](./01_tensor_object.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/tensor.h"><code>tensor.h</code></a> | 名称、形状、类型和底层字节组成一个 Tensor |
-| 2 | A | [`01.2 教学权重格式`](./02_teaching_weight_format.md)、[`01.3 模型加载与验证`](./03_model_loader_validation.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/model_loader.cpp"><code>model_loader.cpp</code></a> | 小文件固定 Loader 正常与失败路径 |
-| 3 | A→B | [`01.4 输入要求与分词器`](./04_input_contract_and_tokenizer.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/tokenizer.h"><code>tokenizer.h</code></a> | 教学接口怎样过渡到模型规定的 tokenizer |
-| 4 | B | [`01.5 模型元数据与 GGUF`](./05_model_metadata_and_gguf.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/gguf_reader.cpp"><code>gguf_reader.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/model_builder.cpp"><code>model_builder.cpp</code></a> | GGUF 配置和权重进入张量映射与对应架构布局 |
-| 5 | B | [`加载器框架对照`](./06_framework_loader_comparison.md) | [`llama.cpp` 项目卡](../reference/ecosystem/local_and_delivery.md#llama-cpp) | 在生产框架中定位格式解析、权重加载和模型构建 |
+| 1 | 公共对象 | [`01.1 张量对象`](./01_tensor_object.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/tensor.h"><code>tensor.h</code></a> | 名称、形状、类型和底层字节组成一个 Tensor |
+| 2 | 教学文件 | [`01.2 教学权重格式`](./02_teaching_weight_format.md)、[`01.3 模型加载与验证`](./03_model_loader_validation.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/model_loader.cpp"><code>model_loader.cpp</code></a> | 小文件固定 Loader 正常与失败路径 |
+| 3 | 分词器接入 | [`01.4 输入要求与分词器`](./04_input_contract_and_tokenizer.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/tokenizer.h"><code>tokenizer.h</code></a> | 教学接口怎样过渡到模型规定的 tokenizer |
+| 4 | 真实模型 | [`01.5 模型元数据与 GGUF`](./05_model_metadata_and_gguf.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/gguf_reader.cpp"><code>gguf_reader.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/model_builder.cpp"><code>model_builder.cpp</code></a> | GGUF 配置和权重进入张量映射与对应架构布局 |
+| 5 | 真实模型 | [`加载器框架对照`](./06_framework_loader_comparison.md) | [`llama.cpp` 项目卡](../reference/ecosystem/local_and_delivery.md#llama-cpp) | 在生产框架中定位格式解析、权重加载和模型构建 |
 
 ## 验证与下一步
 

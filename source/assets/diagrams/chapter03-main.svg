@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 530" role="img" aria-labelledby="title desc">
   <title id="title">Chapter 03 矩阵乘法的章内主线与扩展路线</title>
-  <desc id="desc">Chapter 03 位于张量视图与解码器之间。A 教学基线和 B 真实 CPU 主线建立公共矩阵乘法契约，G 路线使用 CUDA 和 cuBLAS 实现同一契约，M 路线让视觉编码器和投影层复用相同算子语义。</desc>
+  <desc id="desc">Chapter 03 位于张量视图与解码器之间。CPU 算子基础通过小矩阵和公共视图验证矩阵乘法约定，G 路线使用 CUDA 和 cuBLAS 实现同一契约，M 路线让视觉编码器和投影层复用相同算子语义。</desc>
   <defs>
     <style>
       text { font-family: "Noto Sans CJK SC", "Droid Sans Fallback", sans-serif; }
@@ -27,7 +27,7 @@
 
   <rect width="1200" height="720" rx="24" fill="url(#background)"/>
   <text x="54" y="55" class="title">第 03 章：先固定矩阵乘法契约，再选择执行与输入扩展</text>
-  <text x="54" y="84" class="body">A/B 建立 CPU 主线；G 替换执行后端；M 复用算子语义，不复制解码器与运行时</text>
+  <text x="54" y="84" class="body">CPU 验证矩阵乘法；G 扩展设备执行；M 复用算子语义</text>
 
   <rect x="54" y="112" width="1092" height="120" rx="18" fill="#ffffff" stroke="#d8e2e8"/>
   <text x="78" y="142" class="small" font-weight="700">在推理引擎中的位置</text>
@@ -47,16 +47,16 @@
   <path d="M356 185 H463" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#arrow)"/>
   <path d="M727 185 H834" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#arrow)"/>
 
-  <text x="54" y="274" class="section">本章学习：两条 CPU 学习线建立契约，两条扩展线复用契约</text>
+  <text x="54" y="274" class="section">本章学习：数值与接口验证建立算子基础，GPU 与多模态复用形状约定</text>
 
   <g>
     <rect x="54" y="302" width="278" height="88" rx="15" fill="#e8f1f7" stroke="#79a4ba"/>
-    <text x="78" y="329" class="label" fill="#28536b">A　教学基线</text>
+    <text x="78" y="329" class="label" fill="#28536b">小矩阵数值验证</text>
     <text x="78" y="352" class="body">固定小矩阵 · CPU 三重循环</text>
     <text x="78" y="374" class="small">直接复查 58 / 64 / 139 / 154</text>
 
     <rect x="54" y="414" width="278" height="88" rx="15" fill="#e7f6f3" stroke="#4d9d92"/>
-    <text x="78" y="441" class="label" fill="#0f5f59">B　真实 CPU 主线</text>
+    <text x="78" y="441" class="label" fill="#0f5f59">公共视图接口验证</text>
     <text x="78" y="464" class="body">张量视图 → 矩阵乘法请求</text>
     <text x="78" y="486" class="small">连续性 · 失败传播 · 结果提交</text>
   </g>

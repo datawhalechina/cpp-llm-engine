@@ -36,14 +36,16 @@ bash code/chapter03_matmul/scripts/run.sh
 
 | 路线 | 阅读顺序 | 先看代码 | 完成后能解释什么 |
 | --- | --- | --- | --- |
-| A/B CPU 主线 | [`03.1`](./01_operator_base.md) → [`03.2`](./02_matmul_design.md) → [`03.3`](./03_cpu_reference.md) → [`03.4`](./04_gemv_gemm.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter03_matmul/src/cpu_kernel.cpp"><code>cpu_kernel.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter03_matmul/src/tensor_matmul_adapter.cpp"><code>tensor_matmul_adapter.cpp</code></a> | 张量视图怎样进入 CPU 循环，以及 Decode 与 Prefill 的矩阵形状差异 |
+| CPU 算子基础 | [`03.1`](./01_operator_base.md) → [`03.2`](./02_matmul_design.md) → [`03.3`](./03_cpu_reference.md) → [`03.4`](./04_gemv_gemm.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter03_matmul/src/cpu_kernel.cpp"><code>cpu_kernel.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter03_matmul/src/tensor_matmul_adapter.cpp"><code>tensor_matmul_adapter.cpp</code></a> | 张量视图怎样进入 CPU 循环，以及 Decode 与 Prefill 的矩阵形状差异 |
 | G GPU 扩展 | 完成 03.4 后选读 [`03.5`](./05_cublas_implement.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/cuda/src/cublas_matmul_backend.cpp"><code>cublas_matmul_backend.cpp</code></a> | 行优先矩阵怎样交给 cuBLAS，并与 CPU 结果比较 |
 | M 多模态复用 | 完成 CPU 主线后查看[多模态学习计划](../guides/multimodal_learning_plan.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/multimodal/src/vision_projector.cpp"><code>vision_projector.cpp</code></a> | 视觉线性层和投影层怎样复用矩阵乘法 |
 | 工程选读 | [`03.6`](./06_operator_fusion.md) → [`03.7`](./07_runtime_backend_bridge.md) | Chapter04、Chapter05 和成熟框架入口 | 怎样判断融合边界，并在生产代码中定位算子实现 |
 
 ## 验证与下一步
 
-CPU 主线完成后进入 [`Chapter 04`](../chapter04_attention/intro.md)，观察相同乘加公式怎样进入独立的教学线性层、注意力和前馈网络。量化权重的 GEMV 放在 Chapter05，请求组批与实现选择分别放在 Chapter08 和 Chapter09。下面两条命令分别检查默认 CPU 路径和可选 CUDA 路径。
+本章完成的是小矩阵和公共视图上的算子验证。真实模型权重在线性层中的执行放在 Chapter04–05，届时复用本章的形状约定和数值检查方法。
+
+CPU 算子基础完成后进入 [`Chapter 04`](../chapter04_attention/intro.md)，观察相同乘加公式怎样进入独立的教学线性层、注意力和前馈网络。量化权重的 GEMV 放在 Chapter05，请求组批与实现选择分别放在 Chapter08 和 Chapter09。下面两条命令分别检查默认 CPU 路径和可选 CUDA 路径。
 
 | 路径 | 执行入口 | 通过条件 |
 | --- | --- | --- |
