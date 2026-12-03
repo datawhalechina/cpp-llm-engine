@@ -2,6 +2,17 @@
 
 CUDA 库按问题选择，不按名气堆叠。Foundation 先建立问题与工具的映射，具体计算核位于 `code/cuda`，算子接口、调度和性能证据分别由 Chapter03–05、08、09 展开。
 
+## 工具链与计算库有什么区别
+
+| 对象 | 负责什么 | 怎样进入程序 |
+| --- | --- | --- |
+| `nvcc` | 协调 CUDA 源码编译 | 构建时调用，见 [F03](./03_cuda_environment_basics.md) |
+| CUDA Runtime | 设备内存、计算核启动、复制、流与事件 | 包含 `cuda_runtime.h`，链接运行时库 |
+| cuBLAS | GPU 向量与矩阵运算 | 包含 `cublas_v2.h`，链接 cuBLAS，再调用库函数 |
+| CMake | 查找工具链与库，组织依赖 | 配置阶段生成构建规则，见 [F02](./02_cmake_build_basics.md) |
+
+头文件提供声明，链接库提供实现，运行时环境提供设备与所需动态库。因此“找到头文件”“链接成功”“设备上结果正确”需要分别检查。
+
 ## 计算问题与 CUDA 库
 
 | 问题 | 常见工具 | 教程中的位置 |
@@ -25,17 +36,11 @@ CPU 参考实现
 
 异步拷贝和 CUDA Graph 是建立同步基线后的优化手段。单 GPU 主线先完成设备执行与正确性对照，再把 NCCL 留给多 GPU 扩展。
 
-## 最小示例
+## 从第一个程序到库调用
 
-```cpp
-// CPU 参考实现和 CUDA 计算核使用相同的输入、输出和边界条件。
-__global__ void add_kernel(const float* a, const float* b, float* c, int n) {
-  int i = blockIdx.x * blockDim.x + threadIdx.x;
-  if (i < n) c[i] = a[i] + b[i];
-}
-```
+先用 [F03 的完整程序](./03_cuda_environment_basics.md#最小示例) 验证编译、启动和数据复制，再用 FQ10 建立向量计算的 CPU/CUDA 对照。随后进入 [03.5 cuBLAS 后端](../chapter03_matmul/05_cublas_implement.md)，学习句柄创建、指定 CUDA 流、调用 SGEMM、同步与释放。
 
-FQ10 用这个最小问题建立 CPU/CUDA 对照；cuBLAS、CUDA Graph、CUB 和 NCCL 分别在对应扩展主题中继续学习。
+F03 的程序自写计算核；03.5 则把矩阵乘交给 cuBLAS 提供的实现。表中的 CUTLASS、CUB、NCCL 等按相应问题选读，具体已实现能力以章节正文和代码入口为准。
 
 ## 验证与练习
 

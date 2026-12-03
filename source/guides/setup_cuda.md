@@ -54,6 +54,8 @@ hash -r
 
 `CUDA_HOME` 必须指向包含 `bin/nvcc` 和目标平台库目录的 Toolkit 根目录。Shell 配置生效后重新运行版本检查，确认 CMake 使用的是同一套 Toolkit。
 
+理解工具分工与最小编译过程，读 [F02 编译与链接](../foundation/02_cmake_build_basics.md)、[F03 CUDA 编译与目标架构](../foundation/03_cuda_environment_basics.md)；实际 cuBLAS 调用与链接见 [03.5](../chapter03_matmul/05_cublas_implement.md)。仓库 CUDA 模块使用 CMake 3.24+，运行时测试应在 GPU 可见的环境中完成。
+
 Windows 推荐在 WSL2 Ubuntu 中使用仓库脚本。Windows 宿主机安装支持 WSL 的 NVIDIA 驱动，Toolkit、CMake 和编译器安装在 WSL 内；先在 WSL 终端确认 `nvidia-smi` 与 `nvcc`。
 
 ## 运行仓库验收

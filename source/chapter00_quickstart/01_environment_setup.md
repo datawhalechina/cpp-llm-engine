@@ -31,6 +31,8 @@ wsl --install -d Ubuntu-22.04
 
 C++17 是项目的最低构建要求。各模块 CMake 目标都要求 `cxx_std_17`，代码使用了 `std::string_view`、`std::optional`、`std::variant`、`std::filesystem` 和 `std::byte` 等 C++17 能力。C++11 或 C++14 可以用于部分 Foundation 语法练习；构建完整仓库需要 C++17。
 
+编译器负责把 C++ 源码变为目标代码，CMake 组织依赖并生成构建规则，Make/Ninja 再执行这些规则。初次接触这些工具时，先读 [F02 编译器与构建基础](../foundation/02_cmake_build_basics.md#编译器语言标准与构建工具)。GPU 扩展另外使用 `nvcc` 和兼容的宿主编译器，其最小运行示例见 [F03](../foundation/03_cuda_environment_basics.md#最小示例)；仓库 CUDA 模块需要 CMake 3.24+。
+
 在 Ubuntu 22.04 或兼容 Debian 系统上，可先安装 CPU 主线工具：
 
 ```bash
