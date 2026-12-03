@@ -12,6 +12,10 @@ namespace cpp_llm_engine::model {
 class RealLlamaCudaModel;
 }
 
+namespace cpp_llm_engine::cuda {
+enum class CudaQuantizedGemvPath;
+}
+
 namespace cpp_llm_engine {
 
 enum class CudaEmbeddingPrefillPath {
@@ -36,6 +40,10 @@ public:
         const model::RealLlamaCudaModel& model,
         CudaEmbeddingPrefillPath prefill_path =
             CudaEmbeddingPrefillPath::Adaptive);
+    CudaEmbeddingBatchRunner(
+        const model::RealLlamaCudaModel& model,
+        CudaEmbeddingPrefillPath prefill_path,
+        cuda::CudaQuantizedGemvPath gemv_path);
     ~CudaEmbeddingBatchRunner();
 
     CudaEmbeddingBatchRunner(CudaEmbeddingBatchRunner&&) noexcept;

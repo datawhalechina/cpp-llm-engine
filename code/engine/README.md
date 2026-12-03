@@ -112,6 +112,8 @@ EXP-GPU-16 使用该入口覆盖 batch 1/2、上下文 `16/128` 和 Decode `1/8`
 
 `embedding_request_service_test` 将同一个适配器注入 Chapter10 `HttpAdapter`。同步 completion 与真实 `ResponseWriter` SSE 都生成 `[2,4]`；压力段连续执行 32 个成功请求、8 个 prefill 失败请求，再覆盖客户端断开和 deadline 超时。每次终态后都检查 Context 析构、inflight 归零以及 accepted 与 completed/failed/cancelled/timed_out/released 计数。该测试固定服务复用契约，不解析图片 HTTP body，也不代替真实 SmolVLM 服务 benchmark。
 
+`CudaEmbeddingBatchRunner` 的三参数构造函数可显式指定量化 GEMV 路径，并在创建 Packed Prefill 与 Decode 工作区时传入相同配置。请求级 Context 仍由调用者配置，因为串行 Prefill 和 Runtime 单请求执行直接使用该 Context。SmolVLM 检查器用一个语言路径参数同时配置两者，避免只切换单请求或批量执行的一半。原有两参数构造函数保留 `Adaptive` 默认行为。
+
 Engine 已支持通过 `TokenizerBackend` 注入 tokenizer。默认路径使用 toy tokenizer；启用 llama.cpp 后，可验证真实 TinyLlama tokenizer 已进入 Engine 的 prompt、Request 和 Runtime 链路：
 
 ```bash

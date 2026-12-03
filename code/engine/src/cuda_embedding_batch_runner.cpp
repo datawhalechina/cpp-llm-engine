@@ -3,6 +3,7 @@
 
 #include "cpp_llm_engine/embedding_request_executor.h"
 #include "cpp_llm_engine/model/real_llama_cuda_model.h"
+#include "cpp_llm_engine/cuda/quantized_gemv_backend.h"
 
 #include <chrono>
 #include <map>
@@ -15,12 +16,14 @@ namespace cpp_llm_engine {
 struct CudaEmbeddingBatchRunner::Impl final {
     Impl(
         const model::RealLlamaCudaModel& source,
-        CudaEmbeddingPrefillPath path)
-        : model(source), prefill_path(path) {}
+        CudaEmbeddingPrefillPath path,
+        cuda::CudaQuantizedGemvPath kernel_path)
+        : model(source), prefill_path(path), gemv_path(kernel_path) {}
 
     const model::RealLlamaCudaModel& model;
     CudaEmbeddingPrefillPath prefill_path =
         CudaEmbeddingPrefillPath::Adaptive;
+    cuda::CudaQuantizedGemvPath gemv_path;
     mutable std::mutex mutex;
     mutable std::map<std::size_t, std::unique_ptr<
         model::RealLlamaCudaBatchWorkspace>> workspaces;
@@ -33,7 +36,14 @@ struct CudaEmbeddingBatchRunner::Impl final {
 CudaEmbeddingBatchRunner::CudaEmbeddingBatchRunner(
     const model::RealLlamaCudaModel& model,
     CudaEmbeddingPrefillPath prefill_path)
-    : impl_(std::make_unique<Impl>(model, prefill_path)) {}
+    : CudaEmbeddingBatchRunner(
+          model, prefill_path, cuda::CudaQuantizedGemvPath::Adaptive) {}
+
+CudaEmbeddingBatchRunner::CudaEmbeddingBatchRunner(
+    const model::RealLlamaCudaModel& model,
+    CudaEmbeddingPrefillPath prefill_path,
+    cuda::CudaQuantizedGemvPath gemv_path)
+    : impl_(std::make_unique<Impl>(model, prefill_path, gemv_path)) {}
 
 CudaEmbeddingBatchRunner::~CudaEmbeddingBatchRunner() = default;
 CudaEmbeddingBatchRunner::CudaEmbeddingBatchRunner(
@@ -107,6 +117,7 @@ bool CudaEmbeddingBatchRunner::prefill_batch(
             }
             found = impl_->prefill_workspaces.emplace(
                 key, std::move(workspace)).first;
+            found->second->set_quantized_gemv_path(impl_->gemv_path);
         }
         std::vector<model::RealLlamaCudaPrefillItem> items;
         items.reserve(prepared.size());
@@ -187,6 +198,7 @@ bool CudaEmbeddingBatchRunner::decode_batch(
         if (workspace == nullptr) return false;
         found = impl_->workspaces.emplace(
             items.size(), std::move(workspace)).first;
+        found->second->set_quantized_gemv_path(impl_->gemv_path);
     }
     const bool decoded = impl_->model.decode_batch(
         items, found->second.get(), logits, error);
