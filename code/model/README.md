@@ -15,6 +15,8 @@
 
 `CPP_LLM_MODEL_BUILD_STANDALONE_TARGETS` 默认生成本目录的示例和测试；作为上层子目录引入时可以关闭，只保留库目标。
 
+`gguf_decoder_multilayer` 的 llama.cpp 验收区分初次 logits、同历史逐步 logits 与自由生成。参考执行器保存每个生成位置的 logits；独立教学 Context 逐步输入参考词元，避免自由分叉改变输入。数值辅助函数位于 `code/testing/include/cpp_llm_engine/testing/logits_comparison.h`，保持既有门槛并拒绝形状不匹配及非有限值。输出包含双方 Top-5、Top-1/Top-2 分差、争议词元分数和首次分歧位置。同历史步骤的数值超限目前告警，非法输入直接失败；最终维持初次 logits 门槛与严格序列要求。序列仍要求完全一致；不引入近分豁免或 `WILL_FAIL`。构建时记录参考源码 revision 与编译器身份，运行时打印模型路径、prompt 词元和 llama.cpp 系统信息。
+
 | 资产 | 职责 |
 | --- | --- |
 | `RealLlamaCpuModel` | 持有共享只读权重和模型结构规则 |

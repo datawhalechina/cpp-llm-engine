@@ -178,6 +178,8 @@ if(TARGET cpp_llm_engine_model AND CPP_LLM_MODEL_BUILD_STANDALONE_TARGETS)
     target_link_libraries(gguf_decoder_multilayer
         PRIVATE cpp_llm_engine_model
     )
+    target_include_directories(gguf_decoder_multilayer
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../testing/include)
     target_link_libraries(qwen15_moe_ffn_inspect
         PRIVATE cpp_llm_engine_model
     )
@@ -187,8 +189,16 @@ if(TARGET cpp_llm_engine_model AND CPP_LLM_MODEL_BUILD_STANDALONE_TARGETS)
 endif()
 
 if(TARGET gguf_decoder_multilayer AND CHAPTER01_ENABLE_LLAMA_CPP)
+    execute_process(COMMAND git -C "${LLAMA_CPP_ROOT}" rev-parse HEAD
+        OUTPUT_VARIABLE reference_revision OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET RESULT_VARIABLE reference_revision_status)
+    if(NOT reference_revision_status EQUAL 0)
+        set(reference_revision "unknown")
+    endif()
     target_compile_definitions(gguf_decoder_multilayer
         PRIVATE CHAPTER01_COMPARE_LLAMA_CPP=1
+        CPP_LLM_REFERENCE_REVISION="${reference_revision}"
+        CPP_LLM_VALIDATION_COMPILER="${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}"
     )
     target_include_directories(gguf_decoder_multilayer
         PRIVATE

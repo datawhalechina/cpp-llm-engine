@@ -2,6 +2,7 @@
 // 职责：复用 RealLlamaCpuModel/Context 执行固定 prompt，只保留验证逻辑。
 // 验证：比较 logits、greedy sequence，并检查两个 Context 的 KV 状态隔离。
 #include "cpp_llm_engine/model/real_llama_cpu_decoder.h"
+#include "cpp_llm_engine/testing/logits_comparison.h"
 
 #if defined(CHAPTER01_COMPARE_LLAMA_CPP)
 #include <llama.h>
@@ -11,6 +12,8 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <iomanip>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -19,19 +22,7 @@ namespace {
 
 std::vector<std::pair<std::size_t, float>> top_k(const std::vector<float>& logits,
                                                  std::size_t count) {
-    std::vector<std::pair<std::size_t, float>> ranked;
-    ranked.reserve(logits.size());
-    for (std::size_t token_id = 0; token_id < logits.size(); ++token_id) {
-        ranked.emplace_back(token_id, logits[token_id]);
-    }
-    count = std::min(count, ranked.size());
-    std::partial_sort(ranked.begin(), ranked.begin() + count, ranked.end(),
-                      [](const auto& left, const auto& right) {
-                          if (left.second != right.second) return left.second > right.second;
-                          return left.first < right.first;
-                      });
-    ranked.resize(count);
-    return ranked;
+    return cpp_llm_engine::testing::rank_logits(logits, count);
 }
 
 chapter01::TokenId greedy_token(const std::vector<float>& logits) {
@@ -66,10 +57,15 @@ bool llama_reference(const std::string& model_path,
                      const chapter01::TokenSequence& token_ids,
                      std::size_t vocab_size,
                      std::size_t new_token_count,
-                     std::vector<float>* logits,
+                     std::vector<std::vector<float>>* step_logits,
                      chapter01::TokenSequence* generated,
                      std::string* error) {
     const LlamaLogSilencer silence_logs;
+    std::cout << "llama_reference_source_revision: " << CPP_LLM_REFERENCE_REVISION << '\n'
+              << "validation_compiler: " << CPP_LLM_VALIDATION_COMPILER << '\n'
+              << "reference_system_info: " << llama_print_system_info() << '\n'
+              << "reference_backend: CPU\nreference_kv_type: F32\n"
+              << "reference_flash_attention: disabled\n";
     llama_backend_init();
     llama_model_params model_params = llama_model_default_params();
     model_params.n_gpu_layers = 0;
@@ -77,6 +73,12 @@ bool llama_reference(const std::string& model_path,
     if (model == nullptr) {
         llama_backend_free();
         *error = "llama.cpp failed to load model";
+        return false;
+    }
+    if (static_cast<std::size_t>(llama_vocab_n_tokens(llama_model_get_vocab(model))) != vocab_size) {
+        llama_model_free(model);
+        llama_backend_free();
+        *error = "reference vocabulary size does not match tutorial model";
         return false;
     }
     llama_context_params context_params = llama_context_default_params();
@@ -95,6 +97,10 @@ bool llama_reference(const std::string& model_path,
         return false;
     }
     std::vector<llama_token> tokens(token_ids.begin(), token_ids.end());
+    std::cout << "reference_threads: " << llama_n_threads(context) << '\n'
+              << "reference_batch_threads: " << llama_n_threads_batch(context) << '\n'
+              << "reference_batch_capacity: " << llama_n_batch(context) << '\n'
+              << "reference_microbatch_capacity: " << llama_n_ubatch(context) << '\n';
     const llama_batch batch = llama_batch_get_one(
         tokens.data(), static_cast<std::int32_t>(tokens.size()));
     const int decode_status = llama_decode(context, batch);
@@ -106,11 +112,18 @@ bool llama_reference(const std::string& model_path,
         *error = "llama.cpp failed to decode prompt";
         return false;
     }
-    logits->assign(reference, reference + vocab_size);
+    step_logits->clear();
     generated->clear();
     for (std::size_t step = 0; step < new_token_count; ++step) {
-        llama_token token = static_cast<llama_token>(greedy_token(
-            std::vector<float>(reference, reference + vocab_size)));
+        step_logits->emplace_back(reference, reference + vocab_size);
+        if (!cpp_llm_engine::testing::finite_logits(step_logits->back())) {
+            llama_free(context);
+            llama_model_free(model);
+            llama_backend_free();
+            *error = "llama.cpp returned non-finite logits";
+            return false;
+        }
+        llama_token token = static_cast<llama_token>(greedy_token(step_logits->back()));
         generated->push_back(static_cast<chapter01::TokenId>(token));
         if (step + 1 == new_token_count) break;
         const llama_batch next_batch = llama_batch_get_one(&token, 1);
@@ -136,60 +149,53 @@ bool llama_reference(const std::string& model_path,
     return true;
 }
 
-bool print_logits_comparison(const std::vector<float>& actual,
-                             const std::vector<float>& reference) {
-    float max_abs_error = 0.0f;
-    double absolute_error_sum = 0.0;
-    double squared_error_sum = 0.0;
-    double dot_product = 0.0;
-    double actual_square_sum = 0.0;
-    double reference_square_sum = 0.0;
-    for (std::size_t i = 0; i < actual.size(); ++i) {
-        const float error = std::abs(actual[i] - reference[i]);
-        max_abs_error = std::max(max_abs_error, error);
-        absolute_error_sum += error;
-        squared_error_sum += static_cast<double>(error) * error;
-        dot_product += static_cast<double>(actual[i]) * reference[i];
-        actual_square_sum += static_cast<double>(actual[i]) * actual[i];
-        reference_square_sum += static_cast<double>(reference[i]) * reference[i];
+cpp_llm_engine::testing::LogitsComparison print_logits_comparison(
+    const std::vector<float>& actual, const std::vector<float>& reference,
+    const std::string& prefix = {}) {
+    const auto result = cpp_llm_engine::testing::compare_logits(actual, reference);
+    if (!result.valid) {
+        std::cout << prefix << "llama_logits_compare: INVALID\n"
+                  << prefix << "comparison_error: " << result.error << '\n';
+        return result;
     }
-    const double count = static_cast<double>(actual.size());
-    const double cosine = dot_product / std::sqrt(actual_square_sum * reference_square_sum);
-    const auto actual_top = top_k(actual, 5);
-    const auto reference_top = top_k(reference, 5);
-    std::size_t top5_overlap = 0;
-    for (const auto& [actual_id, unused] : actual_top) {
-        (void)unused;
-        if (std::any_of(reference_top.begin(), reference_top.end(),
-                        [actual_id](const auto& candidate) {
-                            return candidate.first == actual_id;
-                        })) {
-            ++top5_overlap;
-        }
+    std::cout << prefix << "llama_max_abs_error: " << result.max_abs_error << '\n'
+              << prefix << "llama_mean_abs_error: " << result.mean_abs_error << '\n'
+              << prefix << "llama_rmse: " << result.rmse << '\n'
+              << prefix << "llama_cosine_similarity: " << result.cosine << '\n'
+              << prefix << "llama_top1_token_id: " << result.reference_top.front().first << '\n'
+              << prefix << "top1_match: " << std::boolalpha
+              << (result.actual_top.front().first == result.reference_top.front().first) << '\n'
+              << prefix << "top5_overlap: " << result.top_overlap << "/"
+              << result.actual_top.size() << '\n'
+              << prefix << "llama_logits_compare: " << (result.passed ? "PASS" : "FAIL") << '\n';
+    for (std::size_t rank = 0; rank < result.actual_top.size(); ++rank) {
+        std::cout << prefix << "actual_top_" << rank << ": token_id="
+                  << result.actual_top[rank].first << " logit=" << result.actual_top[rank].second << '\n'
+                  << prefix << "reference_top_" << rank << ": token_id="
+                  << result.reference_top[rank].first << " logit=" << result.reference_top[rank].second << '\n';
     }
-    const double mean_abs_error = absolute_error_sum / count;
-    const double rmse = std::sqrt(squared_error_sum / count);
-    // llama.cpp quantizes activations for K-quant dot products, while the teaching
-    // kernel keeps activations in float. Require close logits and stable ranking
-    // without pretending that the two numerical paths are bit-identical.
-    const bool passed = cosine >= 0.998 && mean_abs_error <= 0.15 &&
-                        rmse <= 0.20 && top5_overlap >= 4;
-    std::cout << "llama_max_abs_error: " << max_abs_error << '\n'
-              << "llama_mean_abs_error: " << mean_abs_error << '\n'
-              << "llama_rmse: " << rmse << '\n'
-              << "llama_cosine_similarity: " << cosine << '\n'
-              << "llama_top1_token_id: " << reference_top.front().first << '\n'
-              << "top1_match: " << std::boolalpha
-              << (actual_top.front().first == reference_top.front().first) << '\n'
-              << "top5_overlap: " << top5_overlap << "/5\n"
-              << "llama_logits_compare: " << (passed ? "PASS" : "FAIL") << '\n';
-    return passed;
+    if (result.actual_top.size() > 1) {
+        std::cout << prefix << "actual_top1_margin: "
+                  << double(result.actual_top[0].second) - result.actual_top[1].second << '\n'
+                  << prefix << "reference_top1_margin: "
+                  << double(result.reference_top[0].second) - result.reference_top[1].second << '\n';
+    }
+    const auto actual_id = result.actual_top.front().first;
+    const auto reference_id = result.reference_top.front().first;
+    for (const auto id : {actual_id, reference_id}) {
+        std::cout << prefix << "winner_candidate: token_id=" << id
+                  << " actual_logit=" << actual[id]
+                  << " reference_logit=" << reference[id] << '\n';
+        if (actual_id == reference_id) break;
+    }
+    return result;
 }
 #endif
 
 }  // namespace
 
 int main(int argc, char** argv) {
+    std::cout << std::setprecision(std::numeric_limits<float>::max_digits10);
     if (argc < 2 || argc > 4) {
         std::cerr << "usage: gguf_decoder_multilayer <model.gguf> [layer_count] "
                      "[--single-token]\n";
@@ -221,6 +227,8 @@ int main(int argc, char** argv) {
         ? chapter01::TokenSequence{9707, 1207, 16948, 18}
         : chapter01::TokenSequence{15043, 18439, 1460, 29931, 5288, 29874};
     if (single_token) token_ids.resize(1);
+    std::cout << "validation_model_path: " << model_path << '\n';
+    print_tokens("validation_prompt_tokens:", token_ids);
     cpp_llm_engine::core::DecoderEmbeddingSequence prompt_embeddings;
     if (!model->embed_tokens(token_ids, &prompt_embeddings, &error)) {
         std::cerr << "token embedding failed: " << error << '\n';
@@ -229,6 +237,10 @@ int main(int argc, char** argv) {
     std::vector<float> logits;
     if (!context->prefill(token_ids, &logits, &error)) {
         std::cerr << "decoder prefill failed: " << error << '\n';
+        return 1;
+    }
+    if (!cpp_llm_engine::testing::finite_logits(logits)) {
+        std::cerr << "decoder returned empty or non-finite logits\n";
         return 1;
     }
     const auto stats = context->stats();
@@ -294,19 +306,70 @@ int main(int argc, char** argv) {
 
 #if defined(CHAPTER01_COMPARE_LLAMA_CPP)
     if (stats.loaded_layer_count == stats.model_layer_count) {
-        std::vector<float> reference_logits;
+        std::vector<std::vector<float>> reference_steps;
         chapter01::TokenSequence reference_tokens;
         if (!llama_reference(model_path, token_ids, model->vocab_size(), 4,
-                             &reference_logits, &reference_tokens, &error)) {
+                             &reference_steps, &reference_tokens, &error)) {
             std::cerr << "llama.cpp logits comparison failed: " << error << '\n';
             return 1;
         }
-        if (!print_logits_comparison(logits, reference_logits)) return 1;
+        if (reference_steps.size() != reference_tokens.size() || reference_steps.empty()) {
+            std::cerr << "reference step count does not match generated tokens\n";
+            return 1;
+        }
+        const bool initial_passed = print_logits_comparison(logits, reference_steps.front()).passed;
+        auto teacher_context = model->create_context();
+        std::vector<float> teacher_logits;
+        if (!teacher_context || !teacher_context->prefill(token_ids, &teacher_logits, &error)) {
+            std::cerr << "same-history prefill failed: " << error << '\n';
+            return 1;
+        }
+        bool teacher_passed = true;
+        bool teacher_valid = true;
+        std::size_t first_rank_divergence = reference_steps.size();
+        for (std::size_t step = 0; step < reference_steps.size(); ++step) {
+            const auto compared = print_logits_comparison(
+                teacher_logits, reference_steps[step], "teacher_step_" + std::to_string(step) + "_");
+            teacher_passed = teacher_passed && compared.passed;
+            if (!compared.valid) {
+                teacher_valid = false;
+                break;
+            }
+            if (first_rank_divergence == reference_steps.size() &&
+                compared.actual_top.front().first != compared.reference_top.front().first) {
+                first_rank_divergence = step;
+            }
+            // 双方下一步使用同一个参考词元，避免自由生成分叉改变比较输入。
+            if (step + 1 < reference_steps.size() &&
+                !teacher_context->decode(reference_tokens[step], &teacher_logits, &error)) {
+                std::cerr << "same-history decode failed: " << error << '\n';
+                return 1;
+            }
+        }
+        std::cout << "teacher_forced_logits_match: " << std::boolalpha << teacher_passed << '\n'
+                  << "teacher_forced_inputs_valid: " << teacher_valid << '\n'
+                  << "first_same_history_top1_divergence: ";
+        if (first_rank_divergence == reference_steps.size()) std::cout << "none\n";
+        else std::cout << first_rank_divergence << '\n';
+        std::cout << "teacher_forced_threshold_policy: diagnostic-only; prefill thresholds\n";
+        if (!teacher_passed) {
+            std::cerr << "WARNING: same-history logits exceed prefill thresholds; "
+                         "inspect per-step values before defining decode tolerances\n";
+        }
         chapter01::TokenSequence actual_tokens;
         std::vector<float> next_logits = logits;
+        std::size_t first_free_divergence = reference_tokens.size();
         for (std::size_t step = 0; step < reference_tokens.size(); ++step) {
+            if (!cpp_llm_engine::testing::finite_logits(next_logits)) {
+                std::cerr << "decoder greedy generation returned non-finite logits\n";
+                return 1;
+            }
             const auto token = greedy_token(next_logits);
             actual_tokens.push_back(token);
+            if (first_free_divergence == reference_tokens.size() && token != reference_tokens[step]) {
+                first_free_divergence = step;
+                print_logits_comparison(next_logits, reference_steps[step], "first_free_divergence_");
+            }
             if (step + 1 < reference_tokens.size() &&
                 !context->decode(token, &next_logits, &error)) {
                 std::cerr << "decoder greedy generation failed: " << error << '\n';
@@ -318,7 +381,13 @@ int main(int argc, char** argv) {
         const bool sequence_matches = actual_tokens == reference_tokens;
         std::cout << "greedy_sequence_match: " << std::boolalpha
                   << sequence_matches << '\n';
-        if (!sequence_matches) return 1;
+        std::cout << "first_free_generation_divergence: ";
+        if (first_free_divergence == reference_tokens.size()) std::cout << "none\n";
+        else std::cout << first_free_divergence << '\n';
+        std::cout << "validation_policy: strict-sequence; no near-tie exemption\n";
+        const bool validation_passed = initial_passed && teacher_valid && sequence_matches;
+        std::cout << "decoder_validation: " << (validation_passed ? "PASS" : "FAIL") << '\n';
+        if (!validation_passed) return 1;
     } else {
         std::cout << "llama_logits_compare: skipped (requires full layer count)\n";
     }
