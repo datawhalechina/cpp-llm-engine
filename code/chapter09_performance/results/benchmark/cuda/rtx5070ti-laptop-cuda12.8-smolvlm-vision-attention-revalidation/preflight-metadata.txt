@@ -1,0 +1,7 @@
+rounds=2
+batches=1,2,4
+stability_rounds=4
+image=/data/cpp-llm-engine/llama.cpp/tools/mtmd/test-1.jpeg
+question=What is in the picture?
+timing_service_rounds=1
+status=started; no adoption decision

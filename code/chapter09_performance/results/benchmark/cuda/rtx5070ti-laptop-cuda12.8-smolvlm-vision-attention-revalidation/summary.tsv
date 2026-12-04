@@ -1,0 +1,10 @@
+batch	path	mean_vision_ms	vision_ratio	mean_end_to_end_ms	end_to_end_ratio
+2	three-stage	801.812	1.0000	1023.410	1.0000
+2	warp-softmax	705.502	0.8799	937.868	0.9164
+2	cooperative	722.442	0.9010	946.768	0.9251
+1	three-stage	385.685	1.0000	489.116	1.0000
+1	warp-softmax	320.556	0.8311	427.268	0.8736
+1	cooperative	338.679	0.8781	445.649	0.9111
+4	three-stage	1744.464	1.0000	2128.721	1.0000
+4	warp-softmax	1543.352	0.8847	1941.299	0.9120
+4	cooperative	1574.350	0.9025	1970.141	0.9255
