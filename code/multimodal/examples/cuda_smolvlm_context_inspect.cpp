@@ -23,6 +23,7 @@
 #ifdef CPP_LLM_MULTIMODAL_HAS_SERVICE
 #include "chapter10_serving/http_adapter.h"
 #include "cuda_embedding_mixed_validation.h"
+#include "smolvlm_http_validation.h"
 #endif
 
 #include <algorithm>
@@ -160,6 +161,8 @@ static int run_validation(int argc, char** argv) {
                      "[--service-rounds <1..16>] "
                      "[--generation-tokens <4..32>] "
                      "[--mixed-length-rounds <1..16>] "
+                     "[--mixed-context-capacity shared|per-request] "
+                     "[--service-alternate-question <question>] "
                      "[--vision-gemv adaptive|q8-warp] "
                      "[--language-gemv adaptive|q8-warp] "
                      "[--vision-attention three-stage|warp-softmax|cooperative]\n";
@@ -174,8 +177,12 @@ static int run_validation(int argc, char** argv) {
     std::size_t generation_tokens = 4;
     std::size_t mixed_length_rounds = 0;
     bool mixed_length_seen = false;
+    bool mixed_per_request_capacity = false;
+    bool mixed_capacity_seen = false;
     bool generation_tokens_seen = false;
     std::string question;
+    std::string alternate_question;
+    bool alternate_seen = false;
     std::string vision_gemv_path = "q8-warp";
     std::string language_gemv_path = "q8-warp";
     std::string vision_attention_path = "three-stage";
@@ -229,6 +236,21 @@ static int run_validation(int argc, char** argv) {
                 return 2;
             }
             mixed_length_seen = true;
+        } else if (option == "--mixed-context-capacity" && option_index < argc) {
+            const std::string_view value(argv[option_index++]);
+            if (!service_mode || mixed_capacity_seen || (value != "shared" && value != "per-request")) {
+                std::cerr << "mixed context capacity requires shared or per-request in service mode\n";
+                return 2;
+            }
+            mixed_capacity_seen = true;
+            mixed_per_request_capacity = value == "per-request";
+        } else if (option == "--service-alternate-question" && option_index < argc) {
+            alternate_question = argv[option_index++];
+            if (!service_mode || alternate_seen || alternate_question.empty() || alternate_question == question) {
+                std::cerr << "alternate question must be distinct and nonempty in service mode\n";
+                return 2;
+            }
+            alternate_seen = true;
         } else if (option == "--generation-tokens" && option_index < argc) {
             const std::string_view value(argv[option_index++]);
             const auto parsed = std::from_chars(
@@ -261,6 +283,14 @@ static int run_validation(int argc, char** argv) {
             std::cerr << "unknown SmolVLM context option: " << option << '\n';
             return 2;
         }
+    }
+    if (alternate_seen && (service_batch_size != 2 || service_rounds < 4 || mixed_length_rounds != 0)) {
+        std::cerr << "alternate question requires batch 2, at least four service rounds, and no prefix-mixed validation\n";
+        return 2;
+    }
+    if (mixed_capacity_seen && mixed_length_rounds == 0) {
+        std::cerr << "mixed context capacity requires --mixed-length-rounds\n";
+        return 2;
     }
     if (!service_mode && service_batch_size != 2) {
         std::cerr << "service batch size requires mixed service mode\n";
@@ -676,6 +706,32 @@ static int run_validation(int argc, char** argv) {
             runtime_cuda_position == embeddings.token_count + decode_count;
 #ifdef CPP_LLM_MULTIMODAL_HAS_SERVICE
         if (service_mode && matched) {
+            std::vector<SmolvlmHttpReference> http_references{{runtime_cpu_tokens, embeddings.token_count}};
+            if (alternate_seen) {
+                const auto begin = embeddings.values.begin() + prompt_prefix_tokens * embeddings.hidden_size;
+                const std::vector<float> visual(begin, begin + visual_tokens * embeddings.hidden_size);
+                SmolvlmHttpReference reference;
+                if (!make_smolvlm_http_reference(*cpu_model, *tokenizer, alternate_question,
+                        visual, visual_tokens, embeddings.hidden_size, generation, &reference, &error) ||
+                    reference.positions == embeddings.token_count || reference.tokens == runtime_cpu_tokens ||
+                    reference.tokens.size() != runtime_cpu_tokens.size()) {
+                    std::cerr << "alternate reference requires distinct lengths/tokens and equal generation counts: " << error << '\n';
+                    return 1;
+                }
+                http_references.push_back(std::move(reference));
+                std::cout << "http_reference_lengths: " << http_references[0].positions << ','
+                          << http_references[1].positions << '\n';
+                for (std::size_t index = 0; index < http_references.size(); ++index) {
+                    std::cout << "http_reference_tokens: variant=" << index << ' '
+                              << token_array_json(http_references[index].tokens) << '\n';
+                }
+            }
+            auto service_generation = generation;
+            for (const auto& reference : http_references) service_generation.max_context_tokens =
+                std::max(service_generation.max_context_tokens, reference.positions + generation_tokens);
+            chapter06_generation::Runtime service_runtime(service_generation);
+            std::vector<std::shared_ptr<SmolvlmHttpObservation>> http_observations;
+            std::size_t http_warm_bytes = 0, http_warm_tables = 0;
             cpp_llm_engine::CudaEmbeddingBatchRunner service_runner(
                 *cuda_model,
                 cpp_llm_engine::CudaEmbeddingPrefillPath::PackedEqualLength,
@@ -683,7 +739,7 @@ static int run_validation(int argc, char** argv) {
             chapter10_serving::ServiceCore service(
                 service_batch_size, service_batch_size, {}, {}, {}, &service_runner);
             chapter10_serving::AsyncServiceLoop async_service(
-                service, runtime, sampler, 2048, 0,
+                service, service_runtime, sampler, 2048, 0,
                 std::chrono::milliseconds(10));
             std::vector<std::weak_ptr<chapter06_generation::RequestModelExecutor>>
                 service_executors;
@@ -836,6 +892,21 @@ static int run_validation(int argc, char** argv) {
                             std::move(request_sequence.embeddings.values)};
                         auto context = create_language_context(
                             request_embeddings.token_count + generation_tokens, &create_error);
+                        std::shared_ptr<SmolvlmHttpObservation> observation;
+                        if (alternate_seen && context != nullptr) {
+                            const auto variant = parsed[index].prompt == question ? 0U : 1U;
+                            if ((variant == 1 && parsed[index].prompt != alternate_question) ||
+                                request_embeddings.token_count != http_references[variant].positions ||
+                                context->capacity_tokens() != request_embeddings.token_count + generation_tokens) {
+                                result.status = chapter10_serving::CompletionPrepareStatus::executor_unavailable;
+                                result.error = "HTTP question, embedding length, or capacity does not match reference";
+                                continue;
+                            }
+                            observation = std::make_shared<SmolvlmHttpObservation>();
+                            observation->variant = variant;
+                            observation->positions = request_embeddings.token_count;
+                            observation->capacity = context->capacity_tokens();
+                        }
                         result.prepared.executor =
                             cpp_llm_engine::EmbeddingRequestExecutor::create(
                                 std::move(context), request_embeddings, &create_error);
@@ -844,6 +915,12 @@ static int run_validation(int argc, char** argv) {
                                 CompletionPrepareStatus::executor_unavailable;
                             result.error = std::move(create_error);
                             continue;
+                        }
+                        if (observation) {
+                            auto executor = std::dynamic_pointer_cast<cpp_llm_engine::EmbeddingRequestExecutor>(
+                                result.prepared.executor);
+                            result.prepared.executor = observe_smolvlm_http_executor(std::move(executor), observation);
+                            http_observations.push_back(std::move(observation));
                         }
                         result.prepared.prompt_positions.assign(
                             request_embeddings.token_count, 0);
@@ -859,7 +936,7 @@ static int run_validation(int argc, char** argv) {
                 service_batch_size,
                 std::chrono::milliseconds(10));
             chapter10_serving::HttpAdapter adapter(
-                service, runtime, sampler, {}, {}, {},
+                service, service_runtime, sampler, {}, {}, {},
                 &async_service, &preparation_collector);
             // 同一模型、服务与工作区处理多轮请求；每轮只重建请求对象。
             for (std::size_t service_round = 1; service_round <= service_rounds; ++service_round) {
@@ -869,7 +946,8 @@ static int run_validation(int argc, char** argv) {
                 request_bodies.reserve(service_batch_size);
                 for (std::size_t index = 0; index < service_batch_size; ++index) {
                     request_bodies.push_back(service_request_body(
-                        901 + (service_round - 1) * service_batch_size + index, image, question));
+                        901 + (service_round - 1) * service_batch_size + index, image,
+                        alternate_seen && (index + service_round - 1) % 2 == 1 ? alternate_question : question));
                 }
                 chapter10_serving::HttpResponse stream_response;
                 RecordingWriter writer;
@@ -900,12 +978,16 @@ static int run_validation(int argc, char** argv) {
                 service_sync_match = true;
                 for (std::size_t index = 0; index < service_batch_size; ++index) {
                     if (index == stream_request_index) continue;
+                    const auto& expected_tokens = http_references[
+                        alternate_seen ? (index + service_round - 1) % 2 : 0].tokens;
                     service_sync_match = service_sync_match &&
                         responses[index].status_code == 200 &&
                         responses[index].body.find(
-                            token_array_json(runtime_cuda_tokens)) != std::string::npos;
+                            token_array_json(expected_tokens)) != std::string::npos &&
+                        responses[index].body.find("\"request_id\":" + std::to_string(
+                            901 + (service_round - 1) * service_batch_size + index) + ",") != std::string::npos;
                     if (responses[index].status_code != 200 ||
-                        responses[index].body.find(token_array_json(runtime_cuda_tokens)) ==
+                        responses[index].body.find(token_array_json(expected_tokens)) ==
                             std::string::npos) {
                         std::cerr << "SmolVLM completion verification failed: round="
                                   << service_round << " index=" << index
@@ -918,7 +1000,9 @@ static int run_validation(int argc, char** argv) {
                     writer.headers_written && writer.finished &&
                     writer.head.status_code == 200 &&
                     writer.head.content_type == "text/event-stream" &&
-                    contains_tokens_in_order(writer.body, runtime_cuda_tokens) &&
+                    (alternate_seen ? smolvlm_http_sse_matches(writer.body, http_references[
+                        (stream_request_index + service_round - 1) % 2].tokens) :
+                        contains_tokens_in_order(writer.body, runtime_cuda_tokens)) &&
                     writer.body.find("\"finish_reason\":\"stop\"") !=
                         std::string::npos);
                 const auto service_snapshot = async_service.snapshot();
@@ -958,7 +1042,7 @@ static int run_validation(int argc, char** argv) {
                     service_vision_max_batch_size == service_batch_size &&
                     service_async_prefill_group_calls == service_round &&
                     service_async_packed_prefill_calls ==
-                        (service_batch_size > 1 ? service_round : 0U) &&
+                        (service_batch_size > 1 && !alternate_seen ? service_round : 0U) &&
                     service_async_tensor_batch_requests == decode_count * completed_requests &&
                     service_timed_prefill_calls == service_round &&
                     service_timed_prefill_requests == completed_requests &&
@@ -973,8 +1057,28 @@ static int run_validation(int argc, char** argv) {
                     metrics.duplicate_total == 0 && metrics.invalid_total == 0 &&
                     executors_released && !service_snapshot.last_failure &&
                     service_runner.workspace_count() == (decode_count > 0 ? 1U : 0U) &&
-                    service_runner.prefill_workspace_count() == (service_batch_size > 1 ? 1U : 0U) &&
+                    service_runner.prefill_workspace_count() == (service_batch_size > 1 && !alternate_seen ? 1U : 0U) &&
                     service_snapshot.waiting == 0 && service_snapshot.running == 0;
+                if (alternate_seen) {
+                    bool positions_match = http_observations.size() == completed_requests;
+                    for (const auto& observation : http_observations) {
+                        positions_match = positions_match && observation->released &&
+                            observation->final_position == observation->positions + decode_count;
+                    }
+                    const auto bytes = service_runner.workspace_reported_bytes();
+                    const auto tables = service_runner.row_pointer_table_count();
+                    if (service_round == 2) { http_warm_bytes = bytes; http_warm_tables = tables; }
+                    const bool cache_match = service_round <= 2 ||
+                        (bytes == http_warm_bytes && tables == http_warm_tables);
+                    service_metrics_match = service_metrics_match && positions_match && cache_match;
+                    std::cout << "http_mixed_round: " << service_round << '/' << service_rounds
+                              << " sync_variant=" << ((service_round - 1) % 2)
+                              << " sse_variant=" << (service_round % 2)
+                              << " positions_match=" << (positions_match ? "true" : "false")
+                              << " cache_match=" << (cache_match ? "true" : "false")
+                              << " reported_workspace_bytes=" << bytes << " row_pointer_tables=" << tables
+                              << " accepted=" << metrics.accepted_total << " released=" << metrics.released_total << std::endl;
+                }
                 if (service_rounds > 1) {
                     std::cout << "service_round: " << service_round << '/' << service_rounds
                               << " batch=" << service_batch_size
@@ -1174,7 +1278,8 @@ static int run_validation(int argc, char** argv) {
                 service_batch_released;
             if (matched && mixed_length_rounds != 0) {
                 matched = validate_mixed_cuda_embeddings(*cpu_model, *cuda_model, embeddings,
-                    create_language_context, language_kernel_path, generation_tokens, mixed_length_rounds);
+                    create_language_context, language_kernel_path, generation_tokens, mixed_length_rounds,
+                    mixed_per_request_capacity);
             }
         }
 #else

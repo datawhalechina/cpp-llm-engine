@@ -25,7 +25,7 @@ inline bool validate_mixed_cuda_embeddings(
     const std::function<std::unique_ptr<cpp_llm_engine::model::RealLlamaCudaContext>(
         std::size_t, std::string*)>& create_context,
     cpp_llm_engine::cuda::CudaQuantizedGemvPath path,
-    std::size_t generation_limit, std::size_t rounds) {
+    std::size_t generation_limit, std::size_t rounds, bool per_request_capacity) {
     using cpp_llm_engine::EmbeddingRequestExecutor;
     using chapter06_generation::Request;
     using chapter06_generation::TokenSequence;
@@ -45,6 +45,9 @@ inline bool validate_mixed_cuda_embeddings(
     config.max_new_tokens = generation_limit;
     config.max_context_tokens = source.token_count + generation_limit;
     config.eos_token_id = cuda_model.eos_token_id();
+    std::vector<std::size_t> capacities;
+    for (const auto& input : inputs) capacities.push_back(per_request_capacity
+        ? input.token_count + generation_limit : config.max_context_tokens);
     chapter06_generation::Runtime runtime(config);
     chapter06_generation::GreedySampler sampler;
     std::vector<TokenSequence> expected(3);
@@ -70,8 +73,13 @@ inline bool validate_mixed_cuda_embeddings(
         for (const auto& input : inputs) requests.push_back(
             std::make_unique<Request>(TokenSequence(input.token_count, 0)));
         const auto admit = [&](std::size_t index) {
+            auto context = create_context(capacities[index], &error);
+            if (!context || context->capacity_tokens() != capacities[index]) {
+                error = "context capacity does not match requested allocation";
+                return false;
+            }
             auto executor = EmbeddingRequestExecutor::create(
-                create_context(config.max_context_tokens, &error), inputs[index], &error);
+                std::move(context), inputs[index], &error);
             if (!executor) return false;
             executors[index] = executor;
             return service.admit(round * 10 + index, *requests[index], sampler, executor).accepted();
@@ -122,6 +130,8 @@ inline bool validate_mixed_cuda_embeddings(
         const auto tables = runner.row_pointer_table_count();
         std::cout << "mixed_cuda_round: " << round << '/' << rounds
                   << " lengths=" << inputs[0].token_count << ',' << inputs[1].token_count << ',' << inputs[2].token_count
+                  << " capacity_policy=" << (per_request_capacity ? "per-request" : "shared")
+                  << " capacities=" << capacities[0] << ',' << capacities[1] << ',' << capacities[2]
                   << " decode_workspaces=" << runner.workspace_count()
                   << " reported_workspace_bytes=" << bytes << " row_pointer_tables=" << tables
                   << " device_free_bytes=" << free_bytes << " device_total_bytes=" << total_bytes
