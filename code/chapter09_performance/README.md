@@ -141,14 +141,21 @@ DeepSeek 量化 GEMV 使用两级证据。格式矩阵固定权重形状与批�
 
 ```bash
 CUDA_HOME=/usr/local/cuda-12.8 \
+CHAPTER09_SMOLVLM_ATTENTION_RESULT_DIR=/tmp/cpp-llm-smolvlm-attention-revalidation \
 bash code/chapter09_performance/scripts/run_cuda_smolvlm_attention_ab.sh
 ```
 
-默认覆盖 batch 1/2/4 和两轮反向顺序，保存 `paired.tsv`、`summary.tsv`、原始输出、资产校验值和设备信息。每个单元检查 CPU/CUDA 与跨路径词元一致、同步/SSE、组批和资源释放。初始视觉数值对照在服务计时之外，性能采用仍需检查逐轮和端到端比例。可用 `CHAPTER09_SMOLVLM_ATTENTION_BATCHES`、`CHAPTER09_SMOLVLM_ATTENTION_ROUNDS` 和 `CHAPTER09_SMOLVLM_ATTENTION_RESULT_DIR` 调整实验。
+默认覆盖 batch 1/2/4 和两轮反向顺序，保存 `paired.tsv`、`summary.tsv`、原始输出、资产校验值和设备信息。每个单元检查 CPU/CUDA 与跨路径词元一致、服务响应、组批和资源释放；`batch=1` 的单批计时使用 SSE，同步响应由多批稳定性预检覆盖。初始视觉数值对照在服务计时之外，性能采用仍需检查逐轮和端到端比例。可用 `CHAPTER09_SMOLVLM_ATTENTION_BATCHES`、`CHAPTER09_SMOLVLM_ATTENTION_ROUNDS` 和 `CHAPTER09_SMOLVLM_ATTENTION_RESULT_DIR` 调整实验。
+
+计时前，默认路径和 Warp Softmax 分别在每个 batch 下复用模型、服务和工作区处理四批请求。`CHAPTER09_SMOLVLM_ATTENTION_STABILITY_ROUNDS` 可设置为 `2..16`；每批检查响应、计数、执行器销毁和工作区复用，首次失败立即停止。通过后才运行单批性能单元，固定 `--service-rounds 1`，并检查错误输入拒绝结果与计时数值有效性。稳定性累计耗时不进入性能表。结果目录必须为空，避免重跑覆盖失败现场；换图片或问题时也应指定新的目录。
+
+扩展输入或生成长度时，可先设 `CHAPTER09_SMOLVLM_ATTENTION_STABILITY_ONLY=1`，只运行基线与 Warp Softmax 的共享模型验收，不产生性能表。图片和问题使用 `SMOLVLM_IMAGE_PATH`、`SMOLVLM_QUESTION`，生成上限使用 `CHAPTER09_SMOLVLM_ATTENTION_GENERATION_TOKENS=8`（`4..32`，默认 `4`）。每组另起结果目录；此模式通过只证明该组正确性与资源复用，不能解释为已完成性能 A/B 或默认采用。
 
 脚本还检查二进制是否包含本机原生 cubin，保存设备代码列表、可执行文件校验值和未提交的代码差异。代码快照用 Node.js 序列化为 JSON，因此该专项实验也需要仓库文档工具使用的 Node.js 环境。EXP-MM-CUDA-05 的 `sm_120` 矩阵中，Warp Softmax 的端到端比例为 `0.877/0.890/0.914`；batch=4 的 Nsight Systems 显示视觉 Softmax 从约 `170.5 ms` 降到 `9.9 ms`。候选已通过 18 个单元，但前置检查曾出现一次尚未定位的服务失败，默认仍为三阶段。完整条件和失败记录见[实验分析](./results/benchmark/cuda/rtx5070ti-laptop-cuda12.8-smolvlm-vision-attention/analysis.md)。
 
 性能剖析脚本另接受 `CHAPTER09_SMOLVLM_PIPELINE_PROFILE_ATTENTION_PATH`，默认 `three-stage`；指定候选时仍需显式固定视觉与语言 GEMV，保持与配对实验相同的实现组合。
+
+流依赖修正后的独立复验见 [EXP-MM-CUDA-06](./results/benchmark/cuda/rtx5070ti-laptop-cuda12.8-smolvlm-vision-attention-revalidation/analysis.md)：24 批共享模型稳定性检查和 18 个性能单元均通过，Warp Softmax 端到端均值比例为 `0.874/0.916/0.912`。该结果与旧样本分开记录；目前仍仅覆盖一个图文负载，默认保持三阶段。
 
 Q8_0 配对脚本默认比较视觉路径。比较语言端时，固定视觉为已经验证的 `q8-warp`，仅切换语言 Context 与批工作区：
 

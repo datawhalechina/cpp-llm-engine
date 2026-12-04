@@ -269,6 +269,8 @@ bash code/multimodal/scripts/run_cuda_smolvlm_context.sh \
 
 `batch=1` 的服务轮次交替使用 SSE 和同步响应，至少两轮才能覆盖两者；更大的 batch 每轮同时包含两种响应。`service_round` 逐批输出计数、工作区数量和释放结果，首次失败即停止。各轮使用同一图片与问题，改变图片或 Prompt 需要另起一组验收。多轮模式的阶段耗时为累计值，不能直接与单轮性能样本比较。
 
+扩展 Decode 覆盖时，使用 `MULTIMODAL_CUDA_GENERATION_TOKENS=8`；可执行文件的对应选项是 `--generation-tokens 8`，范围 `4..32`，默认仍为 `4`，仅用于 `mixed-prompt` 或 `mixed-service`。它表示生成上限，遇到 EOS 可以提前结束。验收要求 CPU/CUDA 及服务完整词元序列一致，并按 CPU 参考实际生成的 `G` 个词元核对每请求 `G-1` 次 Decode、最终位置和累计计数，而不是把八词元或十六词元运行仍按三次 Decode 判断。
+
 若本机已有 `llama.cpp/tools/mtmd/test-1.jpeg`，可以对 JPEG 做额外检查：
 
 ```bash
