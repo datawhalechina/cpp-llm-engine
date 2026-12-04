@@ -42,6 +42,25 @@ Warp Softmax 的六个逐轮配对均快于基线。协作点积候选的端到�
 
 不设置新生成参数的旧命令也已复验：JPEG、问题 `What is in the picture?`、batch 2、三阶段路径、默认单批仍生成 `378,2443,2744,253`，Decode 调用为 3，原始输出见 [legacy-g4.txt](./coverage/legacy-g4.txt)。
 
+## 真实 CUDA 执行层混长与缓存检查
+
+VAL-MM-CUDA-13 取同一真实图文 embedding 的 `82/81/80` 行前缀，分别建立独立 CPU 贪心参考。前两个请求共同 Prefill、Decode 后，取消已有两个输出词元的第一个请求，单独推进剩余请求，再补入第三个 Context。实际覆盖 batch 2、1 和补位后的执行，输入长度不同，Prefill 使用串行 Context 路径而非等长 Packed Prefill。
+
+本负载的请求 Context 容量统一为最大输入长度加生成预算，即 86；改变的是实际位置和可见 K/V 长度，尚未覆盖不同 Context 容量的混合分配。
+
+| 视觉路径 | 轮数 | 接收 / 正常完成 / 取消 / 释放 | Decode 工作区 | 报告字节 | 行指针表 |
+| --- | --- | --- | --- | --- | --- |
+| ThreeStage | 16 | 48 / 32 / 16 / 48 | 2 | 2454272 | 10 |
+| WarpSoftmax | 16 | 48 / 32 / 16 / 48 | 2 | 2454272 | 10 |
+
+两组均通过 CPU 参考词元、取消前缀、位置、执行器实际释放和服务计数检查。每组首轮覆盖全部工作区形状后，报告字节和缓存行指针表数量在后续轮次均未增长。原始结果见 [baseline16.txt](./mixed-length/baseline16.txt)、[candidate16.txt](./mixed-length/candidate16.txt)；更早四轮检查单独保存在 [initial-baseline4.txt](./mixed-length/initial-baseline4.txt)，不重复计入上表。
+
+报告字节沿用模型工作区的现有 `device_bytes()` 口径，不包含请求 K/V、缓存行指针表自身设备字节或整个模型显存。`cudaMemGetInfo` 在同步后采样，记录的是设备全局剩余内存，实际出现波动，不作为局部泄漏的精确判据。设备代码为原生 `sm_120`；源码与二进制、输入校验值见 [source-snapshot.json](./mixed-length/source-snapshot.json)、[assets.sha256](./mixed-length/assets.sha256)。
+
+复现时，在多模态 `mixed-service` 命令前设置 `MULTIMODAL_CUDA_MIXED_LENGTH_ROUNDS=16`，生成上限保持默认 4，视觉路径分别为 `three-stage` 和 `warp-softmax`，双端 GEMV 均为 `q8-warp`。直接执行程序的选项为 `--mixed-length-rounds 16`，结束时要求 `mixed_cuda_embeddings_match: true` 和 `cpu_cuda_match: true`。
+
+这证明当前固定前缀负载下的执行层最小闭环，不是三个完整自然语言问题的 HTTP 混排，也不是较大长度跨度、不同视觉网格或长时间运行。取消由测试控制器主动发起，不是自然 EOS。无新增性能 A/B，默认 Attention 保持不变。
+
 ## 复现与资产
 
 ```bash

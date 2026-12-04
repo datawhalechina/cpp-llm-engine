@@ -1,0 +1,5 @@
+2e3734ffba490f6d2e30067dd5cdb457b5e9a0ce0f10d2fede874963abbbbddd  /tmp/cpp-llm-multimodal-cuda/multimodal_cuda_smolvlm_context_inspect
+c74d106720bbc5142ee9a2ba4999679b730d90667d84913628db8e9da9a7898b  code/multimodal/examples/cuda_embedding_mixed_validation.h
+d1eb8b6b23979205fdf63703ed10f788131a3f812c7b1f72e0119d5d81295150  llama.cpp/models/smolvlm-500m/mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+9d4612de6a42214499e301494a3ecc2be0abdd9de44e663bda63f1152fad1bf4  llama.cpp/models/smolvlm-500m/SmolVLM-500M-Instruct-Q8_0.gguf
+2dff664c0c8aaea18aff8cbe7e868845b775e90cdd7a0bac98df709b131deaa3  llama.cpp/tools/mtmd/test-1.jpeg

@@ -1,0 +1,96 @@
+-- Configuring done (0.1s)
+-- Generating done (0.1s)
+-- Build files have been written to: /tmp/cpp-llm-multimodal-cuda
+[  4%] Built target chapter07_kv_cache
+[ 11%] Built target chapter06_generation
+[ 22%] Built target chapter01_tensor_loader
+[ 44%] Built target chapter05_quantization
+[ 44%] Built target chapter01_real_tokenizer
+[ 46%] Built target chapter05_quantization_avx2
+[ 71%] Built target cpp_llm_engine_cuda
+[ 73%] Built target chapter08_scheduling
+[ 73%] Built target cpp_llm_engine_llama_cpu_model
+[ 84%] Built target cpp_llm_multimodal
+[ 86%] Built target cpp_llm_engine_llama_cuda_model
+[ 93%] Built target chapter10_serving
+[ 97%] Built target cpp_llm_multimodal_cuda
+[100%] Built target multimodal_cuda_smolvlm_context_inspect
+mixed_cuda_round: 1/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9225568256 device_total_bytes=12318015488 accepted=3 released=3
+mixed_cuda_round: 2/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9259057152 device_total_bytes=12318015488 accepted=6 released=6
+mixed_cuda_round: 3/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9225961472 device_total_bytes=12318015488 accepted=9 released=9
+mixed_cuda_round: 4/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9259515904 device_total_bytes=12318015488 accepted=12 released=12
+mixed_cuda_round: 5/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9259515904 device_total_bytes=12318015488 accepted=15 released=15
+mixed_cuda_round: 6/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9225961472 device_total_bytes=12318015488 accepted=18 released=18
+mixed_cuda_round: 7/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9225961472 device_total_bytes=12318015488 accepted=21 released=21
+mixed_cuda_round: 8/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9259515904 device_total_bytes=12318015488 accepted=24 released=24
+mixed_cuda_round: 9/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9259319296 device_total_bytes=12318015488 accepted=27 released=27
+mixed_cuda_round: 10/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9259319296 device_total_bytes=12318015488 accepted=30 released=30
+mixed_cuda_round: 11/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9225961472 device_total_bytes=12318015488 accepted=33 released=33
+mixed_cuda_round: 12/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9259122688 device_total_bytes=12318015488 accepted=36 released=36
+mixed_cuda_round: 13/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9259057152 device_total_bytes=12318015488 accepted=39 released=39
+mixed_cuda_round: 14/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9259253760 device_total_bytes=12318015488 accepted=42 released=42
+mixed_cuda_round: 15/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9225502720 device_total_bytes=12318015488 accepted=45 released=45
+mixed_cuda_round: 16/16 lengths=82,81,80 decode_workspaces=2 reported_workspace_bytes=2454272 row_pointer_tables=10 device_free_bytes=9259057152 device_total_bytes=12318015488 accepted=48 released=48
+mixed_cuda_embeddings_match: true
+decoder_layers: 32
+vision_mode: full-tile
+prompt_mode: mixed-text-vision
+vision_gemv_path: q8-warp
+vision_attention_path: three-stage
+vision_reference_max_error: 0
+language_gemv_path: q8-warp
+visual_tokens: 64
+text_tokens: 18
+prompt_prefix_tokens: 6
+prompt_suffix_tokens: 12
+sequence_tokens: 82
+hidden_size: 960
+logits_maximum_error: 0.0001077651978
+logits_cosine_similarity: 1
+cpu_greedy_token: 378
+cuda_greedy_token: 378
+decode_performed: true
+decode_logits_maximum_error: 6.84261322e-05
+decode_logits_cosine_similarity: 1
+cpu_decode_greedy_token: 2443
+cuda_decode_greedy_token: 2443
+runtime_generated_tokens: 378,2443,2744,253
+runtime_generated_text:  The image shows a
+runtime_context_positions: 85,85
+service_mode: true
+service_batch_size: 2
+generation_token_limit: 4
+service_sync_match: true
+service_stream_match: true
+service_metrics_match: true
+service_factory_calls: 2
+service_vision_batch_calls: 1
+service_vision_max_batch_size: 2
+service_async_prefill_group_calls: 1
+service_async_tensor_batch_requests: 6
+service_async_packed_prefill_calls: 1
+service_batch_match: true
+service_rejections_match: true
+service_batch_released: true
+service_model_batch_calls: 3
+service_tensor_batch_requests: 6
+service_prefill_group_calls: 1
+service_prefill_group_requests: 2
+service_batch_workspaces: 1
+service_packed_prefill_calls: 1
+service_prefill_workspaces: 1
+service_request_parse_image_decode_ms: 11.621442
+service_preprocess_ms: 11.98464
+service_vision_ms: 929.33173
+service_embedding_composition_ms: 2.010906
+service_language_prefill_calls: 1
+service_language_prefill_requests: 2
+service_language_prefill_ms: 129.436521
+service_language_decode_calls: 3
+service_language_decode_requests: 6
+service_language_decode_ms: 29.528479
+service_end_to_end_ms: 1129.660569
+service_serial_prefill_ms: 122.260925
+service_batched_prefill_ms: 111.561985
+context_positions: 83,83
+cpu_cuda_match: true
