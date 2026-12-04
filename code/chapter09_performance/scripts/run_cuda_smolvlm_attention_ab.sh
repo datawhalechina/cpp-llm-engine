@@ -47,6 +47,7 @@ MULTIMODAL_CUDA_SERVICE_ROUNDS=1 \
 MULTIMODAL_CUDA_MIXED_LENGTH_ROUNDS=0 \
 MULTIMODAL_CUDA_MIXED_CONTEXT_CAPACITY=shared \
 MULTIMODAL_CUDA_SERVICE_ALTERNATE_QUESTION= \
+MULTIMODAL_CUDA_SERVICE_ALTERNATE_IMAGE= \
 MULTIMODAL_CUDA_GENERATION_TOKENS="${generation_tokens}" \
 bash "${repo_root}/code/multimodal/scripts/run_cuda_smolvlm_context.sh" \
     "${mmproj}" "${model}" "${image}" mixed-service "${question}" 1 \

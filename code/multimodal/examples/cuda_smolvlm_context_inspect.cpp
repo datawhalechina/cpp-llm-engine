@@ -163,6 +163,7 @@ static int run_validation(int argc, char** argv) {
                      "[--mixed-length-rounds <1..16>] "
                      "[--mixed-context-capacity shared|per-request] "
                      "[--service-alternate-question <question>] "
+                     "[--service-alternate-image <path>] "
                      "[--vision-gemv adaptive|q8-warp] "
                      "[--language-gemv adaptive|q8-warp] "
                      "[--vision-attention three-stage|warp-softmax|cooperative]\n";
@@ -183,6 +184,8 @@ static int run_validation(int argc, char** argv) {
     std::string question;
     std::string alternate_question;
     bool alternate_seen = false;
+    std::string alternate_image_path;
+    bool alternate_image_seen = false;
     std::string vision_gemv_path = "q8-warp";
     std::string language_gemv_path = "q8-warp";
     std::string vision_attention_path = "three-stage";
@@ -251,6 +254,13 @@ static int run_validation(int argc, char** argv) {
                 return 2;
             }
             alternate_seen = true;
+        } else if (option == "--service-alternate-image" && option_index < argc) {
+            alternate_image_path = argv[option_index++];
+            if (!service_mode || alternate_image_seen || alternate_image_path.empty()) {
+                std::cerr << "alternate image requires one nonempty path in service mode\n";
+                return 2;
+            }
+            alternate_image_seen = true;
         } else if (option == "--generation-tokens" && option_index < argc) {
             const std::string_view value(argv[option_index++]);
             const auto parsed = std::from_chars(
@@ -286,6 +296,11 @@ static int run_validation(int argc, char** argv) {
     }
     if (alternate_seen && (service_batch_size != 2 || service_rounds < 4 || mixed_length_rounds != 0)) {
         std::cerr << "alternate question requires batch 2, at least four service rounds, and no prefix-mixed validation\n";
+        return 2;
+    }
+    if (alternate_image_seen && (alternate_seen || service_batch_size != 2 ||
+        service_rounds < 4 || mixed_length_rounds != 0)) {
+        std::cerr << "alternate image requires batch 2, four service rounds, a fixed question and no prefix-mixed validation\n";
         return 2;
     }
     if (mixed_capacity_seen && mixed_length_rounds == 0) {
@@ -706,7 +721,66 @@ static int run_validation(int argc, char** argv) {
             runtime_cuda_position == embeddings.token_count + decode_count;
 #ifdef CPP_LLM_MULTIMODAL_HAS_SERVICE
         if (service_mode && matched) {
+            const bool http_mixed = alternate_seen || alternate_image_seen;
             std::vector<SmolvlmHttpReference> http_references{{runtime_cpu_tokens, embeddings.token_count}};
+            multimodal::RgbImage alternate_image;
+            const auto visual_begin = embeddings.values.begin() + prompt_prefix_tokens * embeddings.hidden_size;
+            std::vector<std::vector<float>> image_visual_references{
+                std::vector<float>(visual_begin, visual_begin + visual_tokens * embeddings.hidden_size)};
+            if (alternate_image_seen) {
+                multimodal::PreprocessedImage alternate_prepared;
+                if (!multimodal::load_rgb_image(alternate_image_path, &alternate_image, &error) ||
+                    (alternate_image.width == image.width && alternate_image.height == image.height &&
+                     alternate_image.pixels == image.pixels) ||
+                    !multimodal::preprocess_image(alternate_image, preprocess, &alternate_prepared, &error) ||
+                    alternate_prepared.patches.patch_count != selected.patch_count ||
+                    alternate_prepared.patches.patch_values != selected.patch_values) {
+                    std::cerr << "alternate image requires distinct pixels and the same preprocessed grid: " << error << '\n';
+                    return 1;
+                }
+                std::vector<std::size_t> alternate_positions(source_grid * source_grid);
+                for (std::size_t position = 0; position < alternate_positions.size(); ++position) {
+                    alternate_positions[position] = position;
+                }
+                status = pipeline.forward(&vision_context, alternate_prepared.patches, alternate_positions,
+                    source_grid, source_grid, &visual_output);
+                std::vector<float> alternate_visual(image_visual_references[0].size());
+                if (status.is_ok()) status = vision_context.download(visual_output,
+                    alternate_visual.data(), alternate_visual.size() * sizeof(float));
+                if (status.is_ok()) status = vision_context.synchronize();
+                if (status.is_ok() && vision_attention_path != "three-stage") {
+                    vision_context.set_vision_attention_path(
+                        cpp_llm_engine::cuda::CudaVisionAttentionPath::ThreeStage);
+                    status = pipeline.forward(&vision_context, alternate_prepared.patches, alternate_positions,
+                        source_grid, source_grid, &visual_output);
+                    std::vector<float> baseline_visual(alternate_visual.size());
+                    if (status.is_ok()) status = vision_context.download(visual_output,
+                        baseline_visual.data(), baseline_visual.size() * sizeof(float));
+                    if (status.is_ok()) status = vision_context.synchronize();
+                    vision_context.set_vision_attention_path(vision_attention_kernel_path);
+                    if (status.is_ok() && !smolvlm_visual_matches(alternate_visual.data(),
+                            baseline_visual.data(), alternate_visual.size())) {
+                        std::cerr << "alternate image vision candidate differs from three-stage baseline\n";
+                        return 1;
+                    }
+                }
+                SmolvlmHttpReference reference;
+                if (!status.is_ok() || !make_smolvlm_http_reference(*cpu_model, *tokenizer, question,
+                        alternate_visual, visual_tokens, embeddings.hidden_size, generation, &reference, &error) ||
+                    reference.positions != embeddings.token_count || reference.tokens == runtime_cpu_tokens ||
+                    reference.tokens.size() != runtime_cpu_tokens.size()) {
+                    std::cerr << "image reference requires equal lengths/counts and distinct tokens: "
+                              << error << ' ' << status.message() << '\n';
+                    return 1;
+                }
+                image_visual_references.push_back(std::move(alternate_visual));
+                if (smolvlm_visual_matches(image_visual_references[0].data(),
+                        image_visual_references[1].data(), image_visual_references[0].size())) {
+                    std::cerr << "image references must distinguish swapped visual outputs\n";
+                    return 1;
+                }
+                http_references.push_back(std::move(reference));
+            }
             if (alternate_seen) {
                 const auto begin = embeddings.values.begin() + prompt_prefix_tokens * embeddings.hidden_size;
                 const std::vector<float> visual(begin, begin + visual_tokens * embeddings.hidden_size);
@@ -719,6 +793,8 @@ static int run_validation(int argc, char** argv) {
                     return 1;
                 }
                 http_references.push_back(std::move(reference));
+            }
+            if (http_mixed) {
                 std::cout << "http_reference_lengths: " << http_references[0].positions << ','
                           << http_references[1].positions << '\n';
                 for (std::size_t index = 0; index < http_references.size(); ++index) {
@@ -893,13 +969,28 @@ static int run_validation(int argc, char** argv) {
                         auto context = create_language_context(
                             request_embeddings.token_count + generation_tokens, &create_error);
                         std::shared_ptr<SmolvlmHttpObservation> observation;
-                        if (alternate_seen && context != nullptr) {
-                            const auto variant = parsed[index].prompt == question ? 0U : 1U;
-                            if ((variant == 1 && parsed[index].prompt != alternate_question) ||
+                        if (http_mixed && context != nullptr) {
+                            const auto& request_image = parsed[index].image;
+                            const bool first_image = request_image.width == image.width &&
+                                request_image.height == image.height && request_image.pixels == image.pixels;
+                            const bool second_image = request_image.width == alternate_image.width &&
+                                request_image.height == alternate_image.height && request_image.pixels == alternate_image.pixels;
+                            const auto variant = alternate_image_seen ? (first_image ? 0U : 1U) :
+                                (parsed[index].prompt == question ? 0U : 1U);
+                            bool visual_match = true;
+                            if (alternate_image_seen) {
+                                const auto& expected_visual = image_visual_references[variant];
+                                visual_match = smolvlm_visual_matches(
+                                    packed_visual_values.data() + slot * values_per_image,
+                                    expected_visual.data(), values_per_image);
+                            }
+                            if ((alternate_image_seen && ((!first_image && !second_image) ||
+                                  parsed[index].prompt != question || !visual_match)) ||
+                                (!alternate_image_seen && variant == 1 && parsed[index].prompt != alternate_question) ||
                                 request_embeddings.token_count != http_references[variant].positions ||
                                 context->capacity_tokens() != request_embeddings.token_count + generation_tokens) {
                                 result.status = chapter10_serving::CompletionPrepareStatus::executor_unavailable;
-                                result.error = "HTTP question, embedding length, or capacity does not match reference";
+                                result.error = "HTTP image, visual output, question, length, or capacity does not match reference";
                                 continue;
                             }
                             observation = std::make_shared<SmolvlmHttpObservation>();
@@ -946,7 +1037,8 @@ static int run_validation(int argc, char** argv) {
                 request_bodies.reserve(service_batch_size);
                 for (std::size_t index = 0; index < service_batch_size; ++index) {
                     request_bodies.push_back(service_request_body(
-                        901 + (service_round - 1) * service_batch_size + index, image,
+                        901 + (service_round - 1) * service_batch_size + index,
+                        alternate_image_seen && (index + service_round - 1) % 2 == 1 ? alternate_image : image,
                         alternate_seen && (index + service_round - 1) % 2 == 1 ? alternate_question : question));
                 }
                 chapter10_serving::HttpResponse stream_response;
@@ -979,7 +1071,7 @@ static int run_validation(int argc, char** argv) {
                 for (std::size_t index = 0; index < service_batch_size; ++index) {
                     if (index == stream_request_index) continue;
                     const auto& expected_tokens = http_references[
-                        alternate_seen ? (index + service_round - 1) % 2 : 0].tokens;
+                        http_mixed ? (index + service_round - 1) % 2 : 0].tokens;
                     service_sync_match = service_sync_match &&
                         responses[index].status_code == 200 &&
                         responses[index].body.find(
@@ -1000,7 +1092,7 @@ static int run_validation(int argc, char** argv) {
                     writer.headers_written && writer.finished &&
                     writer.head.status_code == 200 &&
                     writer.head.content_type == "text/event-stream" &&
-                    (alternate_seen ? smolvlm_http_sse_matches(writer.body, http_references[
+                    (http_mixed ? smolvlm_http_sse_matches(writer.body, http_references[
                         (stream_request_index + service_round - 1) % 2].tokens) :
                         contains_tokens_in_order(writer.body, runtime_cuda_tokens)) &&
                     writer.body.find("\"finish_reason\":\"stop\"") !=
@@ -1059,7 +1151,7 @@ static int run_validation(int argc, char** argv) {
                     service_runner.workspace_count() == (decode_count > 0 ? 1U : 0U) &&
                     service_runner.prefill_workspace_count() == (service_batch_size > 1 && !alternate_seen ? 1U : 0U) &&
                     service_snapshot.waiting == 0 && service_snapshot.running == 0;
-                if (alternate_seen) {
+                if (http_mixed) {
                     bool positions_match = http_observations.size() == completed_requests;
                     for (const auto& observation : http_observations) {
                         positions_match = positions_match && observation->released &&
@@ -1072,6 +1164,7 @@ static int run_validation(int argc, char** argv) {
                         (bytes == http_warm_bytes && tables == http_warm_tables);
                     service_metrics_match = service_metrics_match && positions_match && cache_match;
                     std::cout << "http_mixed_round: " << service_round << '/' << service_rounds
+                              << " input_kind=" << (alternate_image_seen ? "images" : "questions")
                               << " sync_variant=" << ((service_round - 1) % 2)
                               << " sse_variant=" << (service_round % 2)
                               << " positions_match=" << (positions_match ? "true" : "false")
