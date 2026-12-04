@@ -106,6 +106,7 @@ public:
     std::size_t use_count() const;
     std::size_t device_bytes() const;
     std::size_t dynamic_allocation_count() const;
+    std::size_t row_pointer_table_count() const;
     void set_quantized_gemv_path(cuda::CudaQuantizedGemvPath path);
 
 private:

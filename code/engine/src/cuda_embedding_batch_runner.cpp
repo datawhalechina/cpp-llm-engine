@@ -261,4 +261,22 @@ CudaEmbeddingBatchTiming CudaEmbeddingBatchRunner::timing() const {
     return impl_->timing;
 }
 
+std::size_t CudaEmbeddingBatchRunner::workspace_reported_bytes() const {
+    if (impl_ == nullptr) return 0;
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    std::size_t bytes = 0;
+    for (const auto& item : impl_->workspaces) bytes += item.second->device_bytes();
+    for (const auto& item : impl_->prefill_workspaces) bytes += item.second->device_bytes();
+    return bytes;
+}
+
+std::size_t CudaEmbeddingBatchRunner::row_pointer_table_count() const {
+    if (impl_ == nullptr) return 0;
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    std::size_t count = 0;
+    for (const auto& item : impl_->workspaces) count += item.second->row_pointer_table_count();
+    for (const auto& item : impl_->prefill_workspaces) count += item.second->row_pointer_table_count();
+    return count;
+}
+
 }  // namespace cpp_llm_engine

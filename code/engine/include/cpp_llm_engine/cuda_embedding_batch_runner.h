@@ -73,6 +73,9 @@ public:
     std::size_t workspace_count() const;
     std::size_t prefill_workspace_count() const;
     std::size_t packed_prefill_count() const;
+    // 已有模型工作区口径，不包括请求 K/V 或行指针表设备字节。
+    std::size_t workspace_reported_bytes() const;
+    std::size_t row_pointer_table_count() const;
     CudaEmbeddingBatchTiming timing() const;
 
 private:

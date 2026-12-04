@@ -55,6 +55,8 @@
 
 ## 所有权与执行边界
 
+Llama CUDA 批工作区提供 `device_bytes()` 与 `row_pointer_table_count()`，分别观察已报告的 Tensor/工作区容量和缓存行指针表数量。前者不包含行指针表自身的设备字节，也不包含请求 Context 的 K/V；Engine 可在锁内汇总多个 batch 形状的工作区，用于检查重复处理请求后缓存是否增长。它们不是整个模型或进程的显存总量。
+
 CPU 类型暂时保留在 `chapter01` 命名空间，以兼容已有引擎和多模态调用方；CUDA 类型使用 `cpp_llm_engine::model`。两条路径都遵守“模型共享权重、Context 隔离请求状态”的结构。
 
 DeepSeek2 的稠密层和 MoE 层共享同一个按词元执行主体。Q 的 64 维位置分支和共享 Key 使用 GGUF 中的 YaRN factor、原始上下文长度与 log multiplier；归一化后的 512 维 latent K/V 和旋转后的共享 Key 只在整层成功后追加。第 0 层注入稠密 SwiGLU，后续 26 层注入全路由 Softmax、Top-6 和无门控共享专家；FFN 或残差失败时不提交 K/V、层输出或路由。Prefill 按层加载一次权重并顺序处理该层的全部词元，Context 只保存请求自己的压缩历史。`deepseek_v2_lite_layer_capture` 还会执行完整 27 层、最终 RMSNorm 和 LM Head；双词元 logits 与 llama.cpp 的余弦相似度为 `0.999616`，贪心词元同为 `185`。

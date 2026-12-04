@@ -852,6 +852,10 @@ std::size_t RealLlamaCudaBatchWorkspace::dynamic_allocation_count() const {
     return impl_->execution.workspace_allocation_count();
 }
 
+std::size_t RealLlamaCudaBatchWorkspace::row_pointer_table_count() const {
+    return impl_->execution.row_pointer_table_count();
+}
+
 void RealLlamaCudaBatchWorkspace::set_quantized_gemv_path(
     cuda::CudaQuantizedGemvPath path) {
     impl_->execution.set_quantized_gemv_path(path);
