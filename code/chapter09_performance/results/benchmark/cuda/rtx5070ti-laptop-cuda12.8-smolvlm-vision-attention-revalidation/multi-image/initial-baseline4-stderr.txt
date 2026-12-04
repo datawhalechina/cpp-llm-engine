@@ -1,0 +1,226 @@
+llama_model_loader: loaded meta data with 49 key-value pairs and 291 tensors from llama.cpp/models/smolvlm-500m/SmolVLM-500M-Instruct-Q8_0.gguf (version GGUF V3 (latest))
+llama_model_loader: Dumping metadata keys/values. Note: KV overrides do not apply in this output.
+llama_model_loader: - kv   0:                       general.architecture str              = llama
+llama_model_loader: - kv   1:                               general.type str              = model
+llama_model_loader: - kv   2:                               general.name str              = SmolVLM 500M Instruct
+llama_model_loader: - kv   3:                           general.finetune str              = Instruct
+llama_model_loader: - kv   4:                           general.basename str              = SmolVLM
+llama_model_loader: - kv   5:                         general.size_label str              = 500M
+llama_model_loader: - kv   6:                            general.license str              = apache-2.0
+llama_model_loader: - kv   7:                   general.base_model.count u32              = 2
+llama_model_loader: - kv   8:                  general.base_model.0.name str              = SmolLM2 360M Instruct
+llama_model_loader: - kv   9:          general.base_model.0.organization str              = HuggingFaceTB
+llama_model_loader: - kv  10:              general.base_model.0.repo_url str              = https://huggingface.co/HuggingFaceTB/...
+llama_model_loader: - kv  11:                  general.base_model.1.name str              = Siglip Base Patch16 512
+llama_model_loader: - kv  12:               general.base_model.1.version str              = 512
+llama_model_loader: - kv  13:          general.base_model.1.organization str              = Google
+llama_model_loader: - kv  14:              general.base_model.1.repo_url str              = https://huggingface.co/google/siglip-...
+llama_model_loader: - kv  15:                      general.dataset.count u32              = 2
+llama_model_loader: - kv  16:                     general.dataset.0.name str              = The_Cauldron
+llama_model_loader: - kv  17:             general.dataset.0.organization str              = HuggingFaceM4
+llama_model_loader: - kv  18:                 general.dataset.0.repo_url str              = https://huggingface.co/HuggingFaceM4/...
+llama_model_loader: - kv  19:                     general.dataset.1.name str              = Docmatix
+llama_model_loader: - kv  20:             general.dataset.1.organization str              = HuggingFaceM4
+llama_model_loader: - kv  21:                 general.dataset.1.repo_url str              = https://huggingface.co/HuggingFaceM4/...
+llama_model_loader: - kv  22:                               general.tags arr[str,1]       = ["image-text-to-text"]
+llama_model_loader: - kv  23:                          general.languages arr[str,1]       = ["en"]
+llama_model_loader: - kv  24:                          llama.block_count u32              = 32
+llama_model_loader: - kv  25:                       llama.context_length u32              = 8192
+llama_model_loader: - kv  26:                     llama.embedding_length u32              = 960
+llama_model_loader: - kv  27:                  llama.feed_forward_length u32              = 2560
+llama_model_loader: - kv  28:                 llama.attention.head_count u32              = 15
+llama_model_loader: - kv  29:              llama.attention.head_count_kv u32              = 5
+llama_model_loader: - kv  30:                       llama.rope.freq_base f32              = 100000.000000
+llama_model_loader: - kv  31:     llama.attention.layer_norm_rms_epsilon f32              = 0.000010
+llama_model_loader: - kv  32:                 llama.attention.key_length u32              = 64
+llama_model_loader: - kv  33:               llama.attention.value_length u32              = 64
+llama_model_loader: - kv  34:                           llama.vocab_size u32              = 49280
+llama_model_loader: - kv  35:                 llama.rope.dimension_count u32              = 64
+llama_model_loader: - kv  36:                       tokenizer.ggml.model str              = gpt2
+llama_model_loader: - kv  37:                         tokenizer.ggml.pre str              = smollm
+llama_model_loader: - kv  38:                      tokenizer.ggml.tokens arr[str,49280]   = ["<|endoftext|>", "<|im_start|>", "<|...
+llama_model_loader: - kv  39:                  tokenizer.ggml.token_type arr[i32,49280]   = [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, ...
+llama_model_loader: - kv  40:                      tokenizer.ggml.merges arr[str,48900]   = ["Ġ t", "Ġ a", "i n", "h e", "Ġ Ġ...
+llama_model_loader: - kv  41:                tokenizer.ggml.bos_token_id u32              = 1
+llama_model_loader: - kv  42:                tokenizer.ggml.eos_token_id u32              = 49279
+llama_model_loader: - kv  43:            tokenizer.ggml.unknown_token_id u32              = 0
+llama_model_loader: - kv  44:            tokenizer.ggml.padding_token_id u32              = 2
+llama_model_loader: - kv  45:                    tokenizer.chat_template str              = <|im_start|>{% for message in message...
+llama_model_loader: - kv  46:            tokenizer.ggml.add_space_prefix bool             = false
+llama_model_loader: - kv  47:               general.quantization_version u32              = 2
+llama_model_loader: - kv  48:                          general.file_type u32              = 7
+llama_model_loader: - type  f32:   65 tensors
+llama_model_loader: - type q8_0:  226 tensors
+print_info: file format = GGUF V3 (latest)
+print_info: file type   = Q8_0
+print_info: file size   = 414.86 MiB (8.50 BPW)
+init_tokenizer: initializing tokenizer for type 2
+load: 0 unused tokens
+load: control token:  49277 '<|reserved_special_token_86|>' is not marked as EOG
+load: control token:  49276 '<|reserved_special_token_85|>' is not marked as EOG
+load: control token:  49274 '<|reserved_special_token_83|>' is not marked as EOG
+load: control token:  49273 '<|reserved_special_token_82|>' is not marked as EOG
+load: control token:  49272 '<|reserved_special_token_81|>' is not marked as EOG
+load: control token:  49270 '<|reserved_special_token_79|>' is not marked as EOG
+load: control token:  49269 '<|reserved_special_token_78|>' is not marked as EOG
+load: control token:  49267 '<|reserved_special_token_76|>' is not marked as EOG
+load: control token:  49264 '<|reserved_special_token_73|>' is not marked as EOG
+load: control token:  49263 '<|reserved_special_token_72|>' is not marked as EOG
+load: control token:  49261 '<|reserved_special_token_70|>' is not marked as EOG
+load: control token:  49259 '<|reserved_special_token_68|>' is not marked as EOG
+load: control token:  49258 '<|reserved_special_token_67|>' is not marked as EOG
+load: control token:  49257 '<|reserved_special_token_66|>' is not marked as EOG
+load: control token:  49256 '<|reserved_special_token_65|>' is not marked as EOG
+load: control token:  49252 '<|reserved_special_token_61|>' is not marked as EOG
+load: control token:  49250 '<|reserved_special_token_59|>' is not marked as EOG
+load: control token:  49248 '<|reserved_special_token_57|>' is not marked as EOG
+load: control token:  49247 '<|reserved_special_token_56|>' is not marked as EOG
+load: control token:  49246 '<|reserved_special_token_55|>' is not marked as EOG
+load: control token:  49242 '<|reserved_special_token_51|>' is not marked as EOG
+load: control token:  49236 '<|reserved_special_token_45|>' is not marked as EOG
+load: control token:  49235 '<|reserved_special_token_44|>' is not marked as EOG
+load: control token:  49232 '<|reserved_special_token_41|>' is not marked as EOG
+load: control token:  49231 '<|reserved_special_token_40|>' is not marked as EOG
+load: control token:  49229 '<|reserved_special_token_38|>' is not marked as EOG
+load: control token:  49228 '<|reserved_special_token_37|>' is not marked as EOG
+load: control token:  49227 '<|reserved_special_token_36|>' is not marked as EOG
+load: control token:  49226 '<|reserved_special_token_35|>' is not marked as EOG
+load: control token:  49225 '<|reserved_special_token_34|>' is not marked as EOG
+load: control token:  49224 '<|reserved_special_token_33|>' is not marked as EOG
+load: control token:  49223 '<|reserved_special_token_32|>' is not marked as EOG
+load: control token:  49220 '<|reserved_special_token_29|>' is not marked as EOG
+load: control token:  49218 '<|reserved_special_token_27|>' is not marked as EOG
+load: control token:  49217 '<|reserved_special_token_26|>' is not marked as EOG
+load: control token:  49215 '<|reserved_special_token_24|>' is not marked as EOG
+load: control token:  49213 '<|reserved_special_token_22|>' is not marked as EOG
+load: control token:  49212 '<|reserved_special_token_21|>' is not marked as EOG
+load: control token:  49208 '<|reserved_special_token_17|>' is not marked as EOG
+load: control token:  49204 '<|reserved_special_token_13|>' is not marked as EOG
+load: control token:  49201 '<|reserved_special_token_10|>' is not marked as EOG
+load: control token:  49200 '<|reserved_special_token_9|>' is not marked as EOG
+load: control token:  49199 '<|reserved_special_token_8|>' is not marked as EOG
+load: control token:  49197 '<|reserved_special_token_6|>' is not marked as EOG
+load: control token:  49195 '<|reserved_special_token_4|>' is not marked as EOG
+load: control token:  49194 '<|reserved_special_token_3|>' is not marked as EOG
+load: control token:  49192 '<|reserved_special_token_1|>' is not marked as EOG
+load: control token:  49191 '<|reserved_special_token_0|>' is not marked as EOG
+load: control token:  49189 '<fake_token_around_image>' is not marked as EOG
+load: control token:  49188 '<row_6_col_6>' is not marked as EOG
+load: control token:  49186 '<row_6_col_4>' is not marked as EOG
+load: control token:  49184 '<row_6_col_2>' is not marked as EOG
+load: control token:  49183 '<row_6_col_1>' is not marked as EOG
+load: control token:  49182 '<row_5_col_6>' is not marked as EOG
+load: control token:  49181 '<row_5_col_5>' is not marked as EOG
+load: control token:  49180 '<row_5_col_4>' is not marked as EOG
+load: control token:  49179 '<row_5_col_3>' is not marked as EOG
+load: control token:  49178 '<row_5_col_2>' is not marked as EOG
+load: control token:  49177 '<row_5_col_1>' is not marked as EOG
+load: control token:  49175 '<row_4_col_5>' is not marked as EOG
+load: control token:  49173 '<row_4_col_3>' is not marked as EOG
+load: control token:  49171 '<row_4_col_1>' is not marked as EOG
+load: control token:  49170 '<row_3_col_6>' is not marked as EOG
+load: control token:  49169 '<row_3_col_5>' is not marked as EOG
+load: control token:  49167 '<row_3_col_3>' is not marked as EOG
+load: control token:  49166 '<row_3_col_2>' is not marked as EOG
+load: control token:  49163 '<row_2_col_5>' is not marked as EOG
+load: control token:  49162 '<row_2_col_4>' is not marked as EOG
+load: control token:  49159 '<row_2_col_1>' is not marked as EOG
+load: control token:  49158 '<row_1_col_6>' is not marked as EOG
+load: control token:  49156 '<row_1_col_4>' is not marked as EOG
+load: control token:  49154 '<row_1_col_2>' is not marked as EOG
+load: control token:  49153 '<row_1_col_1>' is not marked as EOG
+load: control token:  49152 '<global-img>' is not marked as EOG
+load: control token:  49216 '<|reserved_special_token_25|>' is not marked as EOG
+load: control token:  49205 '<|reserved_special_token_14|>' is not marked as EOG
+load: control token:  49165 '<row_3_col_1>' is not marked as EOG
+load: control token:  49190 '<image>' is not marked as EOG
+load: control token:  49221 '<|reserved_special_token_30|>' is not marked as EOG
+load: control token:  49209 '<|reserved_special_token_18|>' is not marked as EOG
+load: control token:  49155 '<row_1_col_3>' is not marked as EOG
+load: control token:  49271 '<|reserved_special_token_80|>' is not marked as EOG
+load: control token:  49241 '<|reserved_special_token_50|>' is not marked as EOG
+load: control token:      7 '<gh_stars>' is not marked as EOG
+load: control token:  49157 '<row_1_col_5>' is not marked as EOG
+load: control token:  49243 '<|reserved_special_token_52|>' is not marked as EOG
+load: control token:     13 '<jupyter_code>' is not marked as EOG
+load: control token:     16 '<empty_output>' is not marked as EOG
+load: control token:     11 '<jupyter_start>' is not marked as EOG
+load: control token:  49198 '<|reserved_special_token_7|>' is not marked as EOG
+load: control token:  49260 '<|reserved_special_token_69|>' is not marked as EOG
+load: control token:     10 '<issue_closed>' is not marked as EOG
+load: control token:  49251 '<|reserved_special_token_60|>' is not marked as EOG
+load: control token:  49268 '<|reserved_special_token_77|>' is not marked as EOG
+load: control token:  49202 '<|reserved_special_token_11|>' is not marked as EOG
+load: control token:  49266 '<|reserved_special_token_75|>' is not marked as EOG
+load: control token:      6 '<filename>' is not marked as EOG
+load: control token:      8 '<issue_start>' is not marked as EOG
+load: control token:      3 '<repo_name>' is not marked as EOG
+load: control token:  49233 '<|reserved_special_token_42|>' is not marked as EOG
+load: control token:  49174 '<row_4_col_4>' is not marked as EOG
+load: control token:  49160 '<row_2_col_2>' is not marked as EOG
+load: control token:  49265 '<|reserved_special_token_74|>' is not marked as EOG
+load: control token:  49193 '<|reserved_special_token_2|>' is not marked as EOG
+load: control token:     12 '<jupyter_text>' is not marked as EOG
+load: control token:     15 '<jupyter_script>' is not marked as EOG
+load: control token:  49187 '<row_6_col_5>' is not marked as EOG
+load: control token:  49172 '<row_4_col_2>' is not marked as EOG
+load: control token:      1 '<|im_start|>' is not marked as EOG
+load: control token:  49244 '<|reserved_special_token_53|>' is not marked as EOG
+load: control token:  49234 '<|reserved_special_token_43|>' is not marked as EOG
+load: control token:  49253 '<|reserved_special_token_62|>' is not marked as EOG
+load: control token:  49219 '<|reserved_special_token_28|>' is not marked as EOG
+load: control token:  49245 '<|reserved_special_token_54|>' is not marked as EOG
+load: control token:  49210 '<|reserved_special_token_19|>' is not marked as EOG
+load: control token:      9 '<issue_comment>' is not marked as EOG
+load: control token:  49254 '<|reserved_special_token_63|>' is not marked as EOG
+load: control token:  49161 '<row_2_col_3>' is not marked as EOG
+load: control token:  49237 '<|reserved_special_token_46|>' is not marked as EOG
+load: control token:  49214 '<|reserved_special_token_23|>' is not marked as EOG
+load: control token:  49206 '<|reserved_special_token_15|>' is not marked as EOG
+load: control token:  49168 '<row_3_col_4>' is not marked as EOG
+load: control token:  49262 '<|reserved_special_token_71|>' is not marked as EOG
+load: control token:  49278 '<|reserved_special_token_87|>' is not marked as EOG
+load: control token:  49203 '<|reserved_special_token_12|>' is not marked as EOG
+load: control token:  49211 '<|reserved_special_token_20|>' is not marked as EOG
+load: control token:  49240 '<|reserved_special_token_49|>' is not marked as EOG
+load: control token:  49164 '<row_2_col_6>' is not marked as EOG
+load: control token:  49196 '<|reserved_special_token_5|>' is not marked as EOG
+load: control token:  49275 '<|reserved_special_token_84|>' is not marked as EOG
+load: control token:  49176 '<row_4_col_6>' is not marked as EOG
+load: control token:  49207 '<|reserved_special_token_16|>' is not marked as EOG
+load: control token:  49222 '<|reserved_special_token_31|>' is not marked as EOG
+load: control token:  49255 '<|reserved_special_token_64|>' is not marked as EOG
+load: control token:  49239 '<|reserved_special_token_48|>' is not marked as EOG
+load: control token:  49185 '<row_6_col_3>' is not marked as EOG
+load: control token:      5 '<file_sep>' is not marked as EOG
+load: control token:  49230 '<|reserved_special_token_39|>' is not marked as EOG
+load: control token:  49238 '<|reserved_special_token_47|>' is not marked as EOG
+load: control token:  49249 '<|reserved_special_token_58|>' is not marked as EOG
+load: control token:     14 '<jupyter_output>' is not marked as EOG
+load: printing all EOG tokens:
+load:   - 0 ('<|endoftext|>')
+load:   - 2 ('<|im_end|>')
+load:   - 4 ('<reponame>')
+load:   - 49279 ('<end_of_utterance>')
+load: special tokens cache size = 145
+load: token to piece cache size = 0.3199 MB
+print_info: arch                  = llama
+print_info: vocab_only            = 1
+print_info: no_alloc              = 0
+print_info: vocab type            = BPE
+print_info: n_vocab               = 49280
+print_info: n_merges              = 48900
+print_info: BOS token             = 1 '<|im_start|>'
+print_info: EOS token             = 49279 '<end_of_utterance>'
+print_info: EOT token             = 49279 '<end_of_utterance>'
+print_info: UNK token             = 0 '<|endoftext|>'
+print_info: PAD token             = 2 '<|im_end|>'
+print_info: LF token              = 198 'Ċ'
+print_info: FIM REP token         = 4 '<reponame>'
+print_info: EOG token             = 0 '<|endoftext|>'
+print_info: EOG token             = 2 '<|im_end|>'
+print_info: EOG token             = 4 '<reponame>'
+print_info: EOG token             = 49279 '<end_of_utterance>'
+print_info: max token length      = 162
+llama_model_load: vocab only - skipping tensors
+image reference requires equal lengths/counts and distinct tokens:  CudaTensor D2H byte count mismatch

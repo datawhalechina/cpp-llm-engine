@@ -95,6 +95,27 @@ VAL-MM-CUDA-15 使用同一 JPEG 的两个完整问题，输入长度为 82/103�
 
 这组结果覆盖完整 HTTP 请求准备和响应适配，但没有建立 TCP socket；两个问题使用同一张图片和固定网格，且均未提前 EOS。不同图片、不同视觉网格、不同停止长度及长时间压力仍需各自建立负载。两条路径均通过不等于已定位早期偶发失败原因，也不构成性能 A/B；默认仍为 ThreeStage。
 
+## 同网格不同图片的请求隔离
+
+VAL-MM-CUDA-16 保持问题 `What is in the picture?` 相同，图片分别使用真实 JPEG 和仓库 `two_by_two.ppm`。两张原图分别解码后进入固定预处理，均形成 `32×32` Patch 网格和 64 行视觉嵌入。每个请求含一张图片，完整输入均为 82 个位置，Context 容量为 90，生成八词元后最终位置为 89。
+
+参考先分别串行执行 CUDA 视觉流水线，再通过 CPU Decoder 生成序列。JPEG 的参考为 `378,2443,2744,253,10059,2524,351,253`，PPM 的参考为 `378,2443,3593,253,10574,284,7545,3969`。两份视觉参考在 `1e-3` 绝对误差下可区分，生成序列也不同；因此图片槽位或响应归属互换会被拒绝。候选对两图均另做三阶段视觉对照。这是串行 CUDA 视觉加 CPU Decoder 参考，不是独立的整条 CPU 视觉链路。
+
+每轮通过进程内 HttpAdapter 发送两个 JSON/Base64 图片请求。准备器实际解码像素并执行视觉 batch=2，逐份核对批量视觉输出与对应串行参考的绝对误差不超过 `1e-3`，再构造独立语言 Context。每轮交换两张图片在普通 Completion/SSE 中的位置，检查完整词元、SSE 步号与事件数量、Context 最终位置和释放计数。
+
+| 视觉路径 | 轮数 | 完成 / 释放 | 输出词元数 | Decode / Prefill 工作区 | 报告字节 | 行指针表 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ThreeStage | 16 | 32 / 32 | 256 | 1 / 1 | 97183232 | 19 |
+| WarpSoftmax | 16 | 32 / 32 | 256 | 1 / 1 | 97183232 | 19 |
+
+两条路径全部通过，原始输出见 [baseline16.txt](./multi-image/baseline16.txt)、[candidate16.txt](./multi-image/candidate16.txt)。每条路径实际执行 16 次双请求 Packed Prefill 和 112 次双请求 Decode。两轮角色交换后，工作区报告字节与缓存表数量均保持不变；本次报告同时包含 Packed Prefill 工作区，因而高于上一节只有 Decode 工作区的变长问题负载，不能将差值解释为泄漏。请求 K/V、行指针表设备字节和整个模型仍不属于该字节口径。
+
+复现使用多模态代码 README 的不同图片命令：`MULTIMODAL_CUDA_SERVICE_ALTERNATE_IMAGE=code/multimodal/tests/fixtures/two_by_two.ppm`、服务轮数 16、生成上限 8、batch 2、固定同一问题，双端 GEMV 为 `q8-warp`，分别选择两条视觉 Attention 路径。此模式与第二问题及前缀混长验收互斥。默认单图、单轮、四词元命令另行通过，见 [legacy-single.txt](./multi-image/legacy-single.txt)。源码差异及输入、二进制校验值见 [source-snapshot.json](./multi-image/source-snapshot.json)、[assets.sha256](./multi-image/assets.sha256)。
+
+建设中的首轮检查在服务请求开始前报告 `CudaTensor D2H byte count mismatch`，记录见 [initial-baseline4-stderr.txt](./multi-image/initial-baseline4-stderr.txt)。原因是验收新增参考读取了已移入统一嵌入的原视觉容器；改为从统一序列提取视觉片段后，才运行上表两组新样本，保留首次失败记录。另以[匹配器小测试](./multi-image/matcher-test.cpp)检查视觉容差、错配、NaN/Infinity，以及 SSE 乱序、额外事件和错误词元，共九项通过；错误参数也在模型执行前被拒绝。
+
+本组只增加同网格不同图片的正确性与短期复用证据。单请求多图片、不同预处理网格、真实 TCP、不同提前停止长度及长时间压力仍需独立负载；没有新增性能 A/B，默认 Attention 保持 ThreeStage。
+
 ## 复现与资产
 
 ```bash

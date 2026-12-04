@@ -159,6 +159,8 @@ bash code/chapter09_performance/scripts/run_cuda_smolvlm_attention_ab.sh
 
 后续正确性验收分别增加了不同 Context 容量（[VAL-MM-CUDA-14](../../source/reference/experiment_assets.md#val-mm-cuda-14)）和完整 HTTP 长短问题混排（[VAL-MM-CUDA-15](../../source/reference/experiment_assets.md#val-mm-cuda-15)）。前者检查按请求分配容量后的取消补位与工作区复用，后者检查完整问题准备、响应归属、位置和释放；命令由[多模态代码说明](../multimodal/README.md)维护。这些结果扩充正确性证据，性能结论仍限于原配对负载。性能脚本在前置入口固定统一容量、清空第二问题参数，避免扩展验收变量改变原负载；默认 Attention 保持三阶段。
 
+固定问题、切换两张同网格图片的请求隔离结果见 [VAL-MM-CUDA-16](../../source/reference/experiment_assets.md#val-mm-cuda-16)。它还逐份比较批量视觉输出与串行参考，并覆盖等长 Packed Prefill；这些正确性样本同样单独归档，性能前置入口会清空第二图片参数。
+
 Q8_0 配对脚本默认比较视觉路径。比较语言端时，固定视觉为已经验证的 `q8-warp`，仅切换语言 Context 与批工作区：
 
 ```bash

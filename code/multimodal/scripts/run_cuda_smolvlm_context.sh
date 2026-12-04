@@ -21,6 +21,7 @@ generation_tokens="${MULTIMODAL_CUDA_GENERATION_TOKENS:-4}"
 mixed_length_rounds="${MULTIMODAL_CUDA_MIXED_LENGTH_ROUNDS:-0}"
 mixed_capacity="${MULTIMODAL_CUDA_MIXED_CONTEXT_CAPACITY:-shared}"
 alternate_question="${MULTIMODAL_CUDA_SERVICE_ALTERNATE_QUESTION:-}"
+alternate_image="${MULTIMODAL_CUDA_SERVICE_ALTERNATE_IMAGE:-}"
 http_options=()
 mixed_options=()
 build_dir="${MULTIMODAL_CUDA_BUILD_DIR:-${TMPDIR:-/tmp}/cpp-llm-multimodal-cuda}"
@@ -68,6 +69,15 @@ if [[ -n "${alternate_question}" ]]; then
         exit 2
     fi
     http_options=(--service-alternate-question "${alternate_question}")
+fi
+if [[ -n "${alternate_image}" ]]; then
+    if [[ "${mode}" != mixed-service || "${service_batch}" != 2 ||
+          ! "${service_rounds}" =~ ^([4-9]|1[0-6])$ || "${mixed_length_rounds}" != 0 ||
+          -n "${alternate_question}" || ! -f "${alternate_image}" ]]; then
+        echo "alternate image requires an existing file, mixed-service, batch 2, 4..16 rounds, a fixed question and no prefix-mixed mode" >&2
+        exit 2
+    fi
+    http_options=(--service-alternate-image "${alternate_image}")
 fi
 if ! [[ "${validation_runs}" =~ ^([1-9]|1[0-6])$ ]]; then
     echo "validation runs must be between 1 and 16" >&2

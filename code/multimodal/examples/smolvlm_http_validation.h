@@ -12,6 +12,7 @@
 #include "multimodal/smolvlm_prompt.h"
 #include "real_tokenizer.h"
 #include <atomic>
+#include <cmath>
 #include <limits>
 #include <memory>
 #include <string>
@@ -22,6 +23,14 @@ struct SmolvlmHttpReference {
     chapter06_generation::TokenSequence tokens;
     std::size_t positions = 0;
 };
+
+inline bool smolvlm_visual_matches(const float* actual, const float* expected, std::size_t count) {
+    for (std::size_t index = 0; index < count; ++index) {
+        const float difference = std::fabs(actual[index] - expected[index]);
+        if (!std::isfinite(difference) || difference > 1.0e-3F) return false;
+    }
+    return true;
+}
 
 inline bool smolvlm_http_sse_matches(
     const std::string& body, const chapter06_generation::TokenSequence& tokens) {

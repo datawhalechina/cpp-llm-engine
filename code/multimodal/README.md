@@ -294,6 +294,23 @@ bash code/multimodal/scripts/run_cuda_smolvlm_context.sh \
 
 两轮角色交换构成预定周期，第二轮后冻结 Runner 报告字节和行指针表数量，再核对后续轮次。变长 Prefill 当前使用串行 Context，Decode 才组成 Tensor Batch。参考共用已验证的视觉嵌入，不是端到端 CPU 视觉参考；JSON/Base64、准备器和异步服务均实际执行，但入口调用进程内 `HttpAdapter`，尚不代表 TCP socket 回环或多图片网格组批。性能 A/B 脚本清除此扩展变量，保持原单问题负载。
 
+不同图片的服务隔离使用同一个问题，固定预处理网格，只改变图片内容：
+
+```bash
+MULTIMODAL_CUDA_SERVICE_ROUNDS=16 \
+MULTIMODAL_CUDA_GENERATION_TOKENS=8 \
+MULTIMODAL_CUDA_SERVICE_ALTERNATE_IMAGE=code/multimodal/tests/fixtures/two_by_two.ppm \
+bash code/multimodal/scripts/run_cuda_smolvlm_context.sh \
+  llama.cpp/models/smolvlm-500m/mmproj-SmolVLM-500M-Instruct-Q8_0.gguf \
+  llama.cpp/models/smolvlm-500m/SmolVLM-500M-Instruct-Q8_0.gguf \
+  llama.cpp/tools/mtmd/test-1.jpeg mixed-service \
+  'What is in the picture?' 2 q8-warp q8-warp three-stage
+```
+
+对应选项为 `--service-alternate-image <path>`，与第二问题、前缀混长模式互斥，要求 batch=2、至少四轮。两张原图可以尺寸不同，预处理后须为同一 Patch 网格；每个请求只含一张图片。检查器先分别执行串行 CUDA 视觉编码和 CPU Decoder 参考，要求视觉向量及生成序列能够区分两张图，生成数量相同。候选视觉 Attention 还要对第二张图核对三阶段结果。
+
+请求随后实际经过 JSON/Base64 解码和视觉组批；按解码后的图片像素识别输入，检查每份批量视觉输出与其串行参考的绝对误差不超过 `1e-3`，再检查完整生成序列。每轮交换图片在 Completion/SSE 中的归属，核对独立位置、容量、释放和缓存复用。同一问题对应等长输入，因此此模式同时验证 Packed Prefill 和 Decode 组批。参考使用 CUDA 视觉输出加 CPU Decoder，并非整条 CPU 视觉链路；服务入口仍为进程内适配器。性能 A/B 前置入口清空第二图片变量，保持原负载。
+
 若本机已有 `llama.cpp/tools/mtmd/test-1.jpeg`，可以对 JPEG 做额外检查：
 
 ```bash
