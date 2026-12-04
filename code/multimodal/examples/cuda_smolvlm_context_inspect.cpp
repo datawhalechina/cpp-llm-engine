@@ -157,6 +157,7 @@ static int run_validation(int argc, char** argv) {
                      "[--service-batch <positive integer>] "
                      "[--validation-runs <1..16>] "
                      "[--service-rounds <1..16>] "
+                     "[--generation-tokens <4..32>] "
                      "[--vision-gemv adaptive|q8-warp] "
                      "[--language-gemv adaptive|q8-warp] "
                      "[--vision-attention three-stage|warp-softmax|cooperative]\n";
@@ -168,6 +169,8 @@ static int run_validation(int argc, char** argv) {
     std::size_t service_batch_size = 2;
     std::size_t service_rounds = 1;
     bool service_rounds_seen = false;
+    std::size_t generation_tokens = 4;
+    bool generation_tokens_seen = false;
     std::string question;
     std::string vision_gemv_path = "q8-warp";
     std::string language_gemv_path = "q8-warp";
@@ -213,6 +216,17 @@ static int run_validation(int argc, char** argv) {
                 return 2;
             }
             service_rounds_seen = true;
+        } else if (option == "--generation-tokens" && option_index < argc) {
+            const std::string_view value(argv[option_index++]);
+            const auto parsed = std::from_chars(
+                value.data(), value.data() + value.size(), generation_tokens);
+            if (!mixed_prompt || generation_tokens_seen || parsed.ec != std::errc{} ||
+                parsed.ptr != value.data() + value.size() ||
+                generation_tokens < 4 || generation_tokens > 32) {
+                std::cerr << "generation tokens requires mixed prompt mode and one count between 4 and 32\n";
+                return 2;
+            }
+            generation_tokens_seen = true;
         } else if ((option == "--vision-gemv" || option == "--language-gemv") &&
                    option_index < argc) {
             auto& selected = option == "--vision-gemv"
@@ -479,7 +493,7 @@ static int run_validation(int argc, char** argv) {
     }
 
     auto cpu_context = cpu_model->create_context();
-    auto cuda_context = create_language_context(embeddings.token_count + 4, &error);
+    auto cuda_context = create_language_context(embeddings.token_count + generation_tokens, &error);
     if (cpu_context == nullptr || cuda_context == nullptr) {
         std::cerr << "SmolVLM context creation failed: " << error << '\n';
         return 1;
@@ -607,7 +621,7 @@ static int run_validation(int argc, char** argv) {
 #ifdef CPP_LLM_MULTIMODAL_HAS_REAL_TOKENIZER
         auto cpu_runtime_context = cpu_model->create_context();
         auto cuda_runtime_context = create_language_context(
-            embeddings.token_count + 4, &error);
+            embeddings.token_count + generation_tokens, &error);
         auto cpu_executor = cpp_llm_engine::EmbeddingRequestExecutor::create(
             std::move(cpu_runtime_context), embeddings, &error);
         auto cuda_executor = cpp_llm_engine::EmbeddingRequestExecutor::create(
@@ -618,8 +632,8 @@ static int run_validation(int argc, char** argv) {
             return 1;
         }
         chapter06_generation::GenerationConfig generation;
-        generation.max_new_tokens = 4;
-        generation.max_context_tokens = embeddings.token_count + 4;
+        generation.max_new_tokens = generation_tokens;
+        generation.max_context_tokens = embeddings.token_count + generation_tokens;
         generation.eos_token_id = cuda_model->eos_token_id();
         chapter06_generation::Runtime runtime(generation);
         chapter06_generation::GreedySampler sampler;
@@ -639,11 +653,14 @@ static int run_validation(int argc, char** argv) {
         runtime_cuda_position = cuda_executor->context_token_count();
         runtime_generated_text = tokenizer->decode(
             runtime_cuda_tokens, false, true);
-        matched = matched && cpu_steps == 4 && cuda_steps == 4 &&
+        const auto generated_count = runtime_cpu_tokens.size();
+        const auto decode_count = generated_count == 0 ? 0 : generated_count - 1;
+        matched = matched && generated_count > 0 && generated_count <= generation_tokens &&
+            cpu_steps == generated_count && cuda_steps == generated_count &&
             cpu_request.finished() && cuda_request.finished() &&
             runtime_cpu_tokens == runtime_cuda_tokens &&
-            runtime_cpu_position == embeddings.token_count + 3 &&
-            runtime_cuda_position == embeddings.token_count + 3;
+            runtime_cpu_position == embeddings.token_count + decode_count &&
+            runtime_cuda_position == embeddings.token_count + decode_count;
 #ifdef CPP_LLM_MULTIMODAL_HAS_SERVICE
         if (service_mode && matched) {
             cpp_llm_engine::CudaEmbeddingBatchRunner service_runner(
@@ -805,7 +822,7 @@ static int run_validation(int argc, char** argv) {
                             request_sequence.embeddings.cols,
                             std::move(request_sequence.embeddings.values)};
                         auto context = create_language_context(
-                            request_embeddings.token_count + 4, &create_error);
+                            request_embeddings.token_count + generation_tokens, &create_error);
                         result.prepared.executor =
                             cpp_llm_engine::EmbeddingRequestExecutor::create(
                                 std::move(context), request_embeddings, &create_error);
@@ -929,20 +946,20 @@ static int run_validation(int argc, char** argv) {
                     service_async_prefill_group_calls == service_round &&
                     service_async_packed_prefill_calls ==
                         (service_batch_size > 1 ? service_round : 0U) &&
-                    service_async_tensor_batch_requests == 3 * completed_requests &&
+                    service_async_tensor_batch_requests == decode_count * completed_requests &&
                     service_timed_prefill_calls == service_round &&
                     service_timed_prefill_requests == completed_requests &&
-                    service_timed_decode_calls == 3 * service_round &&
-                    service_timed_decode_requests == 3 * completed_requests &&
+                    service_timed_decode_calls == decode_count * service_round &&
+                    service_timed_decode_requests == decode_count * completed_requests &&
                     metrics.accepted_total == completed_requests &&
                     metrics.completed_total == completed_requests &&
                     metrics.released_total == completed_requests &&
-                    metrics.generated_tokens_total == 4 * completed_requests &&
+                    metrics.generated_tokens_total == generated_count * completed_requests &&
                     metrics.failed_total == 0 && metrics.cancelled_total == 0 &&
                     metrics.timed_out_total == 0 && metrics.queue_full_total == 0 &&
                     metrics.duplicate_total == 0 && metrics.invalid_total == 0 &&
                     executors_released && !service_snapshot.last_failure &&
-                    service_runner.workspace_count() == 1 &&
+                    service_runner.workspace_count() == (decode_count > 0 ? 1U : 0U) &&
                     service_runner.prefill_workspace_count() == (service_batch_size > 1 ? 1U : 0U) &&
                     service_snapshot.waiting == 0 && service_snapshot.running == 0;
                 if (service_rounds > 1) {
@@ -965,11 +982,11 @@ static int run_validation(int argc, char** argv) {
                 }
             }
             auto serial_executor_a = cpp_llm_engine::EmbeddingRequestExecutor::create(
-                create_language_context(embeddings.token_count + 4, &error),
+                create_language_context(embeddings.token_count + generation_tokens, &error),
                 embeddings,
                 &error);
             auto serial_executor_b = cpp_llm_engine::EmbeddingRequestExecutor::create(
-                create_language_context(embeddings.token_count + 4, &error),
+                create_language_context(embeddings.token_count + generation_tokens, &error),
                 embeddings,
                 &error);
             chapter06_generation::Request serial_request_a(positions);
@@ -990,7 +1007,7 @@ static int run_validation(int argc, char** argv) {
             service_serial_prefill_ms = std::chrono::duration<double, std::milli>(
                 serial_end - serial_start).count();
             for (std::size_t step = 1;
-                 step < 8 &&
+                 step < generation_tokens + 2 &&
                      (!serial_request_a.terminal() || !serial_request_b.terminal());
                  ++step) {
                 if (serial_service.dispatch_step(runtime, 2048).scheduled_requests == 0) {
@@ -1005,11 +1022,11 @@ static int run_validation(int argc, char** argv) {
                 cpp_llm_engine::CudaEmbeddingPrefillPath::PackedEqualLength,
                 language_kernel_path);
             auto batch_executor_a = cpp_llm_engine::EmbeddingRequestExecutor::create(
-                create_language_context(embeddings.token_count + 4, &error),
+                create_language_context(embeddings.token_count + generation_tokens, &error),
                 embeddings,
                 &error);
             auto batch_executor_b = cpp_llm_engine::EmbeddingRequestExecutor::create(
-                create_language_context(embeddings.token_count + 4, &error),
+                create_language_context(embeddings.token_count + generation_tokens, &error),
                 embeddings,
                 &error);
             if (batch_executor_a == nullptr || batch_executor_b == nullptr) {
@@ -1093,7 +1110,7 @@ static int run_validation(int argc, char** argv) {
                           << rejected_error << '\n';
             }
             for (std::size_t step = 1;
-                 step < 8 &&
+                 step < generation_tokens + 2 &&
                      (!batch_request_a.terminal() || !batch_request_b.terminal());
                  ++step) {
                 const auto stats = batch_service.dispatch_step(runtime, 2048);
@@ -1118,13 +1135,13 @@ static int run_validation(int argc, char** argv) {
                 batch_request_a.finished() && batch_request_b.finished() &&
                 batch_request_a.generated() == runtime_cuda_tokens &&
                 batch_request_b.generated() == runtime_cuda_tokens &&
-                service_model_batch_calls == 3 &&
-                service_tensor_batch_requests == 6 &&
+                service_model_batch_calls == decode_count &&
+                service_tensor_batch_requests == 2 * decode_count &&
                 service_prefill_group_calls == 1 &&
                 service_prefill_group_requests == 2 &&
                 service_packed_prefill_calls == 1 &&
                 service_prefill_workspaces == 1 &&
-                service_batch_workspaces == 1;
+                service_batch_workspaces == (decode_count > 0 ? 1U : 0U);
             service_batch_released =
                 batch_service.release_terminal() == 2 &&
                 batch_service.inflight_size() == 0;
@@ -1189,6 +1206,7 @@ static int run_validation(int argc, char** argv) {
               << runtime_cuda_position << '\n'
               << "service_mode: " << (service_mode ? "true" : "false") << '\n'
               << "service_batch_size: " << service_batch_size << '\n'
+              << "generation_token_limit: " << generation_tokens << '\n'
               << "service_sync_match: "
               << (service_sync_match ? "true" : "false") << '\n'
               << "service_stream_match: "
