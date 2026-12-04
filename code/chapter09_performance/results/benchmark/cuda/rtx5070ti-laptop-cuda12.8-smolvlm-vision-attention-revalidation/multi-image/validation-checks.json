@@ -1,0 +1,31 @@
+{
+  "matcher": {
+    "command": "c++ -std=c++17 -Wall -Wextra -Werror -Icode/multimodal/examples -I/data/cpp-llm-engine/code/multimodal/../engine/include -I/data/cpp-llm-engine/code/multimodal/include -I/data/cpp-llm-engine/code/chapter01_tensor_loader/src -I/data/cpp-llm-engine/code/cuda/include -I/data/cpp-llm-engine/code/core/include -I/data/cpp-llm-engine/code/model/include -I/data/cpp-llm-engine/code/chapter05_quantization/include -I/data/cpp-llm-engine/llama.cpp/include -I/data/cpp-llm-engine/llama.cpp/ggml/include -I/data/cpp-llm-engine/code/chapter06_generation/include -I/data/cpp-llm-engine/code/chapter10_serving/include -I/data/cpp-llm-engine/code/chapter07_kv_cache/include -I/data/cpp-llm-engine/code/chapter08_scheduling/include -isystem /usr/local/cuda-12.8/targets/x86_64-linux/include code/chapter09_performance/results/benchmark/cuda/rtx5070ti-laptop-cuda12.8-smolvlm-vision-attention-revalidation/multi-image/matcher-test.cpp -o /tmp/smolvlm_http_matcher_archived_test",
+    "run": "/tmp/smolvlm_http_matcher_archived_test",
+    "exit_code": 0,
+    "output": "visual/SSE matcher: 9 positive and negative checks passed"
+  },
+  "strict_inspector": {
+    "mode": "-fsyntax-only",
+    "flags": "-std=c++17 -Wall -Wextra -Werror -DCPP_LLM_MULTIMODAL_HAS_REAL_TOKENIZER=1 -DCPP_LLM_MULTIMODAL_HAS_SERVICE=1",
+    "exit_code": 0
+  },
+  "negative_cli": {
+    "expected_exit": 2,
+    "cases": [
+      "alternate image with batch 1",
+      "alternate image combined with alternate question",
+      "duplicate alternate image option",
+      "alternate image option missing its value",
+      "script alternate image file does not exist"
+    ]
+  },
+  "compatibility": {
+    "log": "legacy-single.txt",
+    "generation_tokens": 4,
+    "service_rounds": 1,
+    "batch": 2,
+    "alternate_image": false,
+    "exit_code": 0
+  }
+}
