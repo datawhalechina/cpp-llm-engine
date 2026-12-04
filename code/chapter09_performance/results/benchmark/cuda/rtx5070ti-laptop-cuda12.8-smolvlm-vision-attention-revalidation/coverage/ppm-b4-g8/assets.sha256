@@ -1,0 +1,3 @@
+9d4612de6a42214499e301494a3ecc2be0abdd9de44e663bda63f1152fad1bf4  /data/cpp-llm-engine/llama.cpp/models/smolvlm-500m/SmolVLM-500M-Instruct-Q8_0.gguf
+d1eb8b6b23979205fdf63703ed10f788131a3f812c7b1f72e0119d5d81295150  /data/cpp-llm-engine/llama.cpp/models/smolvlm-500m/mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+15ad661e5a579cbe4c99f207871db9be5ab582b040a961d7ec42bad7aff6d561  /data/cpp-llm-engine/code/multimodal/tests/fixtures/two_by_two.ppm

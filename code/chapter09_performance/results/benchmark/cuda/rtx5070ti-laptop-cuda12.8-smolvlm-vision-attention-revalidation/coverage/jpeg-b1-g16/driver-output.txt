@@ -1,0 +1,4 @@
+attention_stability path=three-stage batch=1 rounds=4
+attention_stability path=warp-softmax batch=1 rounds=4
+smolvlm_attention_result_dir=/tmp/smolvlm-coverage-jpeg-b1-g16
+smolvlm_attention_stability=PASS

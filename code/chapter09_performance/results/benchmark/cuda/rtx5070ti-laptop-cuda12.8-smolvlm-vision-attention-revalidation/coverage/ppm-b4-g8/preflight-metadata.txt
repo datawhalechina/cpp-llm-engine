@@ -1,0 +1,9 @@
+rounds=2
+batches=4
+generation_tokens=8
+stability_only=1
+stability_rounds=4
+image=/data/cpp-llm-engine/code/multimodal/tests/fixtures/two_by_two.ppm
+question=What is in the picture?
+timing_service_rounds=1
+status=started; no adoption decision

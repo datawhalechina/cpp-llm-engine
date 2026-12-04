@@ -1,0 +1,9 @@
+rounds=2
+batches=1
+generation_tokens=16
+stability_only=1
+stability_rounds=4
+image=/data/cpp-llm-engine/llama.cpp/tools/mtmd/test-1.jpeg
+question=Please describe what is visible in this image, including the main objects, their colors and spatial arrangement, in a clear and concise sentence.
+timing_service_rounds=1
+status=started; no adoption decision

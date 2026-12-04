@@ -1,0 +1,66 @@
+service_round: 1/4 batch=4 accepted=4 completed=4 released=4 decode_workspaces=1 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+service_round: 2/4 batch=4 accepted=8 completed=8 released=8 decode_workspaces=1 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+service_round: 3/4 batch=4 accepted=12 completed=12 released=12 decode_workspaces=1 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+service_round: 4/4 batch=4 accepted=16 completed=16 released=16 decode_workspaces=1 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+decoder_layers: 32
+vision_mode: full-tile
+prompt_mode: mixed-text-vision
+vision_gemv_path: q8-warp
+vision_attention_path: warp-softmax
+vision_reference_max_error: 0.0001258850098
+language_gemv_path: q8-warp
+visual_tokens: 64
+text_tokens: 18
+prompt_prefix_tokens: 6
+prompt_suffix_tokens: 12
+sequence_tokens: 82
+hidden_size: 960
+logits_maximum_error: 5.263090134e-05
+logits_cosine_similarity: 1
+cpu_greedy_token: 378
+cuda_greedy_token: 378
+decode_performed: true
+decode_logits_maximum_error: 8.010864258e-05
+decode_logits_cosine_similarity: 1
+cpu_decode_greedy_token: 2443
+cuda_decode_greedy_token: 2443
+runtime_generated_tokens: 378,2443,3593,253,10574,284,7545,3969
+runtime_generated_text:  The image contains a colorful and abstract background
+runtime_context_positions: 89,89
+service_mode: true
+service_batch_size: 4
+generation_token_limit: 8
+service_sync_match: true
+service_stream_match: true
+service_metrics_match: true
+service_factory_calls: 16
+service_vision_batch_calls: 4
+service_vision_max_batch_size: 4
+service_async_prefill_group_calls: 4
+service_async_tensor_batch_requests: 112
+service_async_packed_prefill_calls: 4
+service_batch_match: true
+service_rejections_match: true
+service_batch_released: true
+service_model_batch_calls: 7
+service_tensor_batch_requests: 14
+service_prefill_group_calls: 1
+service_prefill_group_requests: 2
+service_batch_workspaces: 1
+service_packed_prefill_calls: 1
+service_prefill_workspaces: 1
+service_request_parse_image_decode_ms: 0.137098
+service_preprocess_ms: 93.382528
+service_vision_ms: 6328.124319
+service_embedding_composition_ms: 16.554599
+service_language_prefill_calls: 4
+service_language_prefill_requests: 16
+service_language_prefill_ms: 1070.573051
+service_language_decode_calls: 28
+service_language_decode_requests: 112
+service_language_decode_ms: 368.608188
+service_end_to_end_ms: 7946.785932
+service_serial_prefill_ms: 123.568089
+service_batched_prefill_ms: 123.705909
+context_positions: 83,83
+cpu_cuda_match: true
