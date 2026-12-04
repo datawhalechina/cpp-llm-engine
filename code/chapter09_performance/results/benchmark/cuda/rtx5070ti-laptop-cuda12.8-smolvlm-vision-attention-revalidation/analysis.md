@@ -46,7 +46,7 @@ Warp Softmax 的六个逐轮配对均快于基线。协作点积候选的端到�
 
 VAL-MM-CUDA-13 取同一真实图文 embedding 的 `82/81/80` 行前缀，分别建立独立 CPU 贪心参考。前两个请求共同 Prefill、Decode 后，取消已有两个输出词元的第一个请求，单独推进剩余请求，再补入第三个 Context。实际覆盖 batch 2、1 和补位后的执行，输入长度不同，Prefill 使用串行 Context 路径而非等长 Packed Prefill。
 
-本负载的请求 Context 容量统一为最大输入长度加生成预算，即 86；改变的是实际位置和可见 K/V 长度，尚未覆盖不同 Context 容量的混合分配。
+本组负载的请求 Context 容量统一为最大输入长度加生成预算，即 86；改变的是实际位置和可见 K/V 长度。后续不同容量的复验见下一节。
 
 | 视觉路径 | 轮数 | 接收 / 正常完成 / 取消 / 释放 | Decode 工作区 | 报告字节 | 行指针表 |
 | --- | --- | --- | --- | --- | --- |
@@ -60,6 +60,40 @@ VAL-MM-CUDA-13 取同一真实图文 embedding 的 `82/81/80` 行前缀，分别
 复现时，在多模态 `mixed-service` 命令前设置 `MULTIMODAL_CUDA_MIXED_LENGTH_ROUNDS=16`，生成上限保持默认 4，视觉路径分别为 `three-stage` 和 `warp-softmax`，双端 GEMV 均为 `q8-warp`。直接执行程序的选项为 `--mixed-length-rounds 16`，结束时要求 `mixed_cuda_embeddings_match: true` 和 `cpu_cuda_match: true`。
 
 这证明当前固定前缀负载下的执行层最小闭环，不是三个完整自然语言问题的 HTTP 混排，也不是较大长度跨度、不同视觉网格或长时间运行。取消由测试控制器主动发起，不是自然 EOS。无新增性能 A/B，默认 Attention 保持不变。
+
+## 不同 Context 容量复验
+
+VAL-MM-CUDA-14 保留同一 `82/81/80` 行 embedding 前缀和四词元预算，将 Context 改为分别分配 `86/85/84` 的容量。每次创建后读取 `capacity_tokens()` 核对实际值，Runtime 的准入上界仍为 86。它只修改可选验收中的分配方式，生产 Factory 和默认 Attention 不变。
+
+ThreeStage 与 WarpSoftmax 各 16 轮均通过，共 96 个请求：64 个正常完成、32 个取消，全部释放。CPU 参考词元、位置、取消补位和服务计数均一致。每条路径均缓存 2 个 Decode 工作区，报告容量 2454272 字节、行指针表 10 个，首轮覆盖形状后没有继续增长。原始输出见 [baseline16.txt](./context-capacity/baseline16.txt)、[candidate16.txt](./context-capacity/candidate16.txt)。
+
+原默认策略另做四轮兼容性检查，实际容量保持 `86/86/86`，见 [shared4.txt](./context-capacity/shared4.txt)，不计入上述 96 个请求。代码与输入、二进制校验值见 [source-snapshot.json](./context-capacity/source-snapshot.json)、[assets.sha256](./context-capacity/assets.sha256)。
+
+复现时，在前述 mixed-service 命令前同时设置 `MULTIMODAL_CUDA_MIXED_LENGTH_ROUNDS=16` 与 `MULTIMODAL_CUDA_MIXED_CONTEXT_CAPACITY=per-request`，分别选择两条视觉路径。直接运行程序的对应参数为 `--mixed-length-rounds 16 --mixed-context-capacity per-request`。`shared` 只统一容量，不共享请求 Context 或 K/V；不指定新策略时仍沿用此默认值。
+
+本轮仍是小跨度、固定 embedding 前缀负载；不代表完整 HTTP 多问题混排、大容量跨度或长时间稳定性。设备剩余显存按全局口径记录，不能根据两组差值宣称节省了多少显存。没有新增性能 A/B，也没有据此采用候选。
+
+## 完整 HTTP 长短问题混排
+
+VAL-MM-CUDA-15 使用同一 JPEG 的两个完整问题，输入长度为 82/103，Context 容量分别为 90/111，每个请求生成 8 个词元，最终位置为 89/110。位置等于输入长度加 7，因为最后一个输出词元尚未再次送入 Decoder。两个问题分别为：
+
+- `What is in the picture?`
+- `Please describe what is visible in this image, including the main objects, their colors and spatial arrangement, in a clear and concise sentence.`
+
+验收先独立构造两份完整 Prompt 的 CPU Decoder 参考，再让每个请求实际经过 JSON/Base64 解析、图文准备、双请求视觉执行、各自的 Prefill 和组批 Decode。参考复用此前验证过的视觉嵌入，因而是 CPU Decoder 对照，而非独立运行整条 CPU 视觉链路。两份参考输出分别为 `378,2443,2744,253,10059,2524,351,253` 和 `378,2443,314,253,10059,2524,14089,476`；序列不同，能够检查响应是否归属于正确的问题。
+
+| 视觉路径 | 轮数 | 完成 / 释放 | 输出词元数 | Decode 工作区 | 报告字节 | 行指针表 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ThreeStage | 16 | 32 / 32 | 256 | 1 | 1614336 | 5 |
+| WarpSoftmax | 16 | 32 / 32 | 256 | 1 | 1614336 | 5 |
+
+每轮两个请求并发进入进程内 HttpAdapter，下一轮交换普通 Completion 与 SSE 的问题归属。Completion 检查请求 ID 和完整参考词元；SSE 检查词元、步号、事件数量及停止事件。执行器最终释放前记录位置，观察记录自身不持有 Context。两条路径的全部轮次均通过位置、响应、释放和服务计数检查，原始结果见 [baseline16.txt](./http-questions/baseline16.txt)、[candidate16.txt](./http-questions/candidate16.txt)。
+
+本组输入长度不同，Prefill 分别调用请求 Context，Packed Prefill 次数和工作区数均为 0；Decode 每轮实际执行 7 次双请求 Tensor Batch。缓存检查预先以两轮问题角色交换为一个热身周期，从第二轮开始固定报告字节和行指针表数量，后续轮次均未增长。这些指标沿用前文的局部工作区口径，不代表整个模型或请求 K/V 的显存。
+
+复现使用多模态代码 README 的完整问题混排命令：设置 `MULTIMODAL_CUDA_SERVICE_ALTERNATE_QUESTION` 为第二个问题、`MULTIMODAL_CUDA_SERVICE_ROUNDS=16`、`MULTIMODAL_CUDA_GENERATION_TOKENS=8`，保持 batch 2、双端 `q8-warp`，依次选择 `three-stage` 和 `warp-softmax`。未设置第二问题的旧单轮、四词元命令也通过，保持一次 Packed Prefill 和三次 Decode，见 [legacy-single.txt](./http-questions/legacy-single.txt)。源码差异、新增验收辅助文件与输入、二进制校验值见 [source-snapshot.json](./http-questions/source-snapshot.json)、[assets.sha256](./http-questions/assets.sha256)。成功运行的标准错误仅含模型加载信息，未重复归档。
+
+这组结果覆盖完整 HTTP 请求准备和响应适配，但没有建立 TCP socket；两个问题使用同一张图片和固定网格，且均未提前 EOS。不同图片、不同视觉网格、不同停止长度及长时间压力仍需各自建立负载。两条路径均通过不等于已定位早期偶发失败原因，也不构成性能 A/B；默认仍为 ThreeStage。
 
 ## 复现与资产
 
