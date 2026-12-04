@@ -12,6 +12,15 @@
 #include <utility>
 
 namespace cpp_llm_engine {
+namespace {
+
+void annotate_error(std::string* error, const std::string& stage) {
+    if (error != nullptr) {
+        *error = stage + ": " + (error->empty() ? "unspecified executor failure" : *error);
+    }
+}
+
+}  // namespace
 
 struct CudaEmbeddingBatchRunner::Impl final {
     Impl(
@@ -91,6 +100,10 @@ bool CudaEmbeddingBatchRunner::prefill_batch(
             !unique.insert(executor).second ||
             !unique_request_ids.insert(request_ids[index]).second) {
             for (auto* completed : prepared) completed->rollback_batched_prefill();
+            if (error != nullptr) {
+                *error = "CUDA embedding prefill requires unique CUDA contexts; request_id=" +
+                    std::to_string(request_ids[index]) + " index=" + std::to_string(index);
+            }
             return false;
         }
         const bool ready = use_packed
@@ -99,6 +112,8 @@ bool CudaEmbeddingBatchRunner::prefill_batch(
                   prompts[index], &outputs[index], error);
         if (!ready) {
             for (auto* completed : prepared) completed->rollback_batched_prefill();
+            annotate_error(error, "embedding prefill request_id=" +
+                std::to_string(request_ids[index]));
             return false;
         }
         prepared.push_back(executor);
@@ -113,6 +128,7 @@ bool CudaEmbeddingBatchRunner::prefill_batch(
                 for (auto* completed : prepared) {
                     completed->rollback_batched_prefill();
                 }
+                annotate_error(error, "embedding packed-prefill workspace");
                 return false;
             }
             found = impl_->prefill_workspaces.emplace(
@@ -133,6 +149,7 @@ bool CudaEmbeddingBatchRunner::prefill_batch(
             for (auto* completed : prepared) {
                 completed->rollback_batched_prefill();
             }
+            annotate_error(error, "embedding packed-prefill execution");
             return false;
         }
         ++impl_->packed_prefill_calls;
@@ -183,7 +200,11 @@ bool CudaEmbeddingBatchRunner::decode_batch(
             !executor->prefilled() ||
             executor->context_token_count() != expected_positions[index]) {
             if (error != nullptr) {
-                *error = "CUDA embedding batch requires unique aligned contexts";
+                *error = "CUDA embedding batch requires unique aligned contexts; request_id=" +
+                    std::to_string(request_ids[index]) +
+                    " expected_position=" + std::to_string(expected_positions[index]) +
+                    " actual_position=" + (executor == nullptr ? "unavailable" :
+                        std::to_string(executor->context_token_count()));
             }
             return false;
         }
@@ -195,7 +216,10 @@ bool CudaEmbeddingBatchRunner::decode_batch(
     auto found = impl_->workspaces.find(items.size());
     if (found == impl_->workspaces.end()) {
         auto workspace = impl_->model.create_batch_workspace(items.size(), error);
-        if (workspace == nullptr) return false;
+        if (workspace == nullptr) {
+            annotate_error(error, "embedding decode workspace");
+            return false;
+        }
         found = impl_->workspaces.emplace(
             items.size(), std::move(workspace)).first;
         found->second->set_quantized_gemv_path(impl_->gemv_path);
@@ -207,6 +231,8 @@ bool CudaEmbeddingBatchRunner::decode_batch(
         impl_->timing.decode_requests += executors.size();
         impl_->timing.decode_seconds += std::chrono::duration<double>(
             std::chrono::steady_clock::now() - execution_started).count();
+    } else {
+        annotate_error(error, "embedding decode execution");
     }
     return decoded;
 }
