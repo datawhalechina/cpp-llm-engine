@@ -273,7 +273,26 @@ bash code/multimodal/scripts/run_cuda_smolvlm_context.sh \
 
 执行层混合长度验收可在前面的 `mixed-service` 命令前设置 `MULTIMODAL_CUDA_MIXED_LENGTH_ROUNDS=16`；直接调用程序使用 `--mixed-length-rounds 16`（`1..16`，脚本环境变量默认 `0` 表示关闭）。正常服务检查通过后，附加模式从真实图文 embedding 取三个长度相差 1、2 行的前缀，分别建立 CPU 参考，再在同一 CUDA Runner 中执行取消、补位和 batch 2→1→2 的请求更替。参考序列至少需要四词元，保证取消与补位确实发生在其他请求结束前。
 
-`mixed_cuda_round` 记录工作区数量、报告字节、缓存行指针表数量以及设备空闲显存；首轮覆盖全部形状后，后续轮次要求前三类指标不增长，并检查词元、位置、释放与服务计数。该模式验证真实 Decoder 和 K/V 的执行层交接，输入是 embedding 前缀，不是三个完整 HTTP 问题；不同 HTTP Prompt 混排、不同图片网格和长时间显存压力仍需另行验收。
+`mixed_cuda_round` 记录工作区数量、报告字节、缓存行指针表数量以及设备空闲显存；首轮覆盖全部形状后，后续轮次要求前三类指标不增长，并检查词元、位置、释放与服务计数。该模式验证真实 Decoder 和 K/V 的执行层交接，输入是 embedding 前缀。完整 HTTP 问题混排使用下文的独立模式；不同图片网格和长时间显存压力仍需另建负载。
+
+检查不同容量时，另设 `MULTIMODAL_CUDA_MIXED_CONTEXT_CAPACITY=per-request`；程序对应选项是 `--mixed-context-capacity per-request`，需要同时启用混长轮数。`shared` 为默认统一容量模式：每个 Context 都按最大输入长度加生成预算分配，Context 和 K/V 仍各自独立。`per-request` 按各自输入长度加生成预算分配，并核对 `capacity_tokens()` 的实际结果；当前默认样本对应 86/85/84。日志同时保存容量策略与三个容量，便于把两种分配方式的结果分开比较。
+
+完整问题混排使用另一个可选模式，而不是截断 embedding：
+
+```bash
+MULTIMODAL_CUDA_SERVICE_ROUNDS=16 \
+MULTIMODAL_CUDA_GENERATION_TOKENS=8 \
+MULTIMODAL_CUDA_SERVICE_ALTERNATE_QUESTION='Please describe what is visible in this image, including the main objects, their colors and spatial arrangement, in a clear and concise sentence.' \
+bash code/multimodal/scripts/run_cuda_smolvlm_context.sh \
+  llama.cpp/models/smolvlm-500m/mmproj-SmolVLM-500M-Instruct-Q8_0.gguf \
+  llama.cpp/models/smolvlm-500m/SmolVLM-500M-Instruct-Q8_0.gguf \
+  llama.cpp/tools/mtmd/test-1.jpeg mixed-service \
+  'What is in the picture?' 2 q8-warp q8-warp three-stage
+```
+
+对应程序选项是 `--service-alternate-question <question>`，要求 batch=2、至少四个服务轮次，且不同时运行前缀混长模式。每轮发送同一图片的两个完整问题，下一轮交换 Completion/SSE 归属；各问题使用独立 CPU Decoder 参考、完整 Prompt、独立 Context 和按输入长度分配的容量。此固定验收要求两参考输入长度和输出序列不同、生成数量相同，使响应归属与计数可以明确核对；不满足时在参考准备阶段停止。
+
+两轮角色交换构成预定周期，第二轮后冻结 Runner 报告字节和行指针表数量，再核对后续轮次。变长 Prefill 当前使用串行 Context，Decode 才组成 Tensor Batch。参考共用已验证的视觉嵌入，不是端到端 CPU 视觉参考；JSON/Base64、准备器和异步服务均实际执行，但入口调用进程内 `HttpAdapter`，尚不代表 TCP socket 回环或多图片网格组批。性能 A/B 脚本清除此扩展变量，保持原单问题负载。
 
 若本机已有 `llama.cpp/tools/mtmd/test-1.jpeg`，可以对 JPEG 做额外检查：
 

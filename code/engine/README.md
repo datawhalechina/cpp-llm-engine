@@ -124,6 +124,10 @@ EXP-GPU-16 使用该入口覆盖 batch 1/2、上下文 `16/128` 和 Decode `1/8`
 
 一张行指针表保存一次行打包或拆回操作所需的设备地址列表；因此表数量衡量的是地址缓存条目，不是请求数量或生成词元数量。观察重复请求时，应同时记录工作区形状、容量和表数量，才能区分新增形状的正常缓存与重复形状下的继续增长。
 
+混长验收可在统一容量与按请求容量之间显式选择。后者用 `输入行数 + 生成预算` 创建每个 CUDA Context，核对实际容量，再通过同一个 Runner 执行不同位置的 Decode；Runtime 保留最大请求的准入上界。容量选择只影响验收中的请求分配，不修改生产 Factory、默认 Attention 或工作区缓存策略。
+
+完整 HTTP 问题验收在请求准备前分别构造 CPU Decoder 参考，Service Runtime 的准入上界取两种完整输入中的最大预算，每个 Context 仍按自身长度分配。测试以 `shared_ptr` 别名构造保留真实 `EmbeddingRequestExecutor` 指针，控制块则拥有一个观察对象；因此 Runner 的类型识别保持原样，最后一次请求引用释放时可记录 Context 最终位置，再销毁执行器。观察记录只保存数值，跨线程写入的释放标记和最终位置使用原子变量，避免诊断代码本身引入竞争。此机制只用于验收，不修改服务协议或生产执行器生命周期。
+
 `CudaEmbeddingBatchRunner` 的三参数构造函数可显式指定量化 GEMV 路径，并在创建 Packed Prefill 与 Decode 工作区时传入相同配置。请求级 Context 仍由调用者配置，因为串行 Prefill 和 Runtime 单请求执行直接使用该 Context。SmolVLM 检查器用一个语言路径参数同时配置两者，避免只切换单请求或批量执行的一半。原有两参数构造函数保留 `Adaptive` 默认行为。
 
 Engine 已支持通过 `TokenizerBackend` 注入 tokenizer。默认路径使用 toy tokenizer；启用 llama.cpp 后，可验证真实 TinyLlama tokenizer 已进入 Engine 的 prompt、Request 和 Runtime 链路：
