@@ -18,6 +18,8 @@ vision_attention_path="${9:-three-stage}"
 validation_runs="${10:-1}"
 service_rounds="${MULTIMODAL_CUDA_SERVICE_ROUNDS:-1}"
 generation_tokens="${MULTIMODAL_CUDA_GENERATION_TOKENS:-4}"
+mixed_length_rounds="${MULTIMODAL_CUDA_MIXED_LENGTH_ROUNDS:-0}"
+mixed_options=()
 build_dir="${MULTIMODAL_CUDA_BUILD_DIR:-${TMPDIR:-/tmp}/cpp-llm-multimodal-cuda}"
 llama_cpp_root="${LLAMA_CPP_ROOT:-${repo_root}/llama.cpp}"
 llama_cpp_build_dir="${LLAMA_CPP_BUILD_DIR:-${llama_cpp_root}/build}"
@@ -29,6 +31,17 @@ fi
 if [[ "${generation_tokens}" != 4 && "${mode}" != mixed-prompt && "${mode}" != mixed-service ]]; then
     echo "generation tokens requires mixed-prompt or mixed-service" >&2
     exit 2
+fi
+if ! [[ "${mixed_length_rounds}" =~ ^([0-9]|1[0-6])$ ]]; then
+    echo "mixed length rounds must be between 0 and 16" >&2
+    exit 2
+fi
+if [[ "${mixed_length_rounds}" != 0 ]]; then
+    if [[ "${mode}" != mixed-service ]]; then
+        echo "mixed length validation requires mixed-service" >&2
+        exit 2
+    fi
+    mixed_options=(--mixed-length-rounds "${mixed_length_rounds}")
 fi
 for asset in "${mmproj}" "${model}" "${image}"; do
     if [[ ! -f "${asset}" ]]; then
@@ -115,6 +128,7 @@ elif [[ "${mode}" == "mixed-service" ]]; then
         --validation-runs "${validation_runs}" \
         --service-rounds "${service_rounds}" \
         --generation-tokens "${generation_tokens}" \
+        "${mixed_options[@]}" \
         --vision-gemv "${vision_gemv_path}" --language-gemv "${language_gemv_path}" \
         --vision-attention "${vision_attention_path}"
 elif [[ "${mode}" == "full-tile" ]]; then

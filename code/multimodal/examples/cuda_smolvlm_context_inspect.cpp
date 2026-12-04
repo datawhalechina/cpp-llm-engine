@@ -22,6 +22,7 @@
 #endif
 #ifdef CPP_LLM_MULTIMODAL_HAS_SERVICE
 #include "chapter10_serving/http_adapter.h"
+#include "cuda_embedding_mixed_validation.h"
 #endif
 
 #include <algorithm>
@@ -158,6 +159,7 @@ static int run_validation(int argc, char** argv) {
                      "[--validation-runs <1..16>] "
                      "[--service-rounds <1..16>] "
                      "[--generation-tokens <4..32>] "
+                     "[--mixed-length-rounds <1..16>] "
                      "[--vision-gemv adaptive|q8-warp] "
                      "[--language-gemv adaptive|q8-warp] "
                      "[--vision-attention three-stage|warp-softmax|cooperative]\n";
@@ -170,6 +172,8 @@ static int run_validation(int argc, char** argv) {
     std::size_t service_rounds = 1;
     bool service_rounds_seen = false;
     std::size_t generation_tokens = 4;
+    std::size_t mixed_length_rounds = 0;
+    bool mixed_length_seen = false;
     bool generation_tokens_seen = false;
     std::string question;
     std::string vision_gemv_path = "q8-warp";
@@ -216,6 +220,15 @@ static int run_validation(int argc, char** argv) {
                 return 2;
             }
             service_rounds_seen = true;
+        } else if (option == "--mixed-length-rounds" && option_index < argc) {
+            const std::string_view value(argv[option_index++]);
+            const auto parsed = std::from_chars(value.data(), value.data() + value.size(), mixed_length_rounds);
+            if (!service_mode || mixed_length_seen || parsed.ec != std::errc{} ||
+                parsed.ptr != value.data() + value.size() || mixed_length_rounds == 0 || mixed_length_rounds > 16) {
+                std::cerr << "mixed length rounds requires one count between 1 and 16 in service mode\n";
+                return 2;
+            }
+            mixed_length_seen = true;
         } else if (option == "--generation-tokens" && option_index < argc) {
             const std::string_view value(argv[option_index++]);
             const auto parsed = std::from_chars(
@@ -1159,6 +1172,10 @@ static int run_validation(int argc, char** argv) {
             matched = matched && service_sync_match && service_stream_match &&
                 service_metrics_match && service_batch_match && service_rejections_match &&
                 service_batch_released;
+            if (matched && mixed_length_rounds != 0) {
+                matched = validate_mixed_cuda_embeddings(*cpu_model, *cuda_model, embeddings,
+                    create_language_context, language_kernel_path, generation_tokens, mixed_length_rounds);
+            }
         }
 #else
         if (service_mode) {
