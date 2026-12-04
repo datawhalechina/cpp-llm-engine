@@ -248,7 +248,26 @@ bash code/multimodal/scripts/run_cuda_smolvlm_context.sh \
   "What historic event is shown? Answer in one short sentence."
 ```
 
-该模式让两个并发 JSON/Base64 请求进入 `CompletionRequestCollector`，一次执行固定网格 `batch=2` CUDA Vision Pipeline，再分别构造 CUDA Context 并交给异步 Chapter10/08 调度。Engine 的 `CudaEmbeddingBatchRunner` 从每个 Executor 读取不转移所有权的 CUDA Context，并按 batch 大小持久复用 Decode 工作区。成功输出包含一次视觉 batch、一次双请求 Prefill group、三次 `batch=2` Decode 和一个 Decode 工作区。Prefill group 具有统一校验、回滚和提交边界，但内部仍逐 Context 执行，因此不计入 Tensor batch。
+该模式让两个并发 JSON/Base64 请求进入 `CompletionRequestCollector`，一次执行固定网格 `batch=2` CUDA Vision Pipeline，再分别构造 CUDA Context 并交给异步 Chapter10/08 调度。Engine 的 `CudaEmbeddingBatchRunner` 从每个 Executor 读取不转移所有权的 CUDA Context，并按 batch 大小持久复用 Decode 工作区。该验收显式选择等长 Packed Prefill，共享 Linear/FFN，Attention 和 K/V 按请求隔离；成功输出包含一次视觉 batch、一次双请求 Prefill group、一次 Packed Prefill、三次 `batch=2` Decode，以及各一个 Prefill/Decode 工作区。Packed Prefill 使用独立计数，Decode 的 `tensor_batch_requests` 为 `6`。
+
+排查偶发服务失败时，可重复执行同一个验收单元：
+
+```bash
+CUDA_HOME=/usr/local/cuda-12.8 \
+bash code/multimodal/scripts/run_cuda_smolvlm_context.sh \
+  llama.cpp/models/smolvlm-500m/mmproj-SmolVLM-500M-Instruct-Q8_0.gguf \
+  llama.cpp/models/smolvlm-500m/SmolVLM-500M-Instruct-Q8_0.gguf \
+  llama.cpp/tools/mtmd/test-1.jpeg mixed-service \
+  "What is in the picture?" 1 q8-warp q8-warp three-stage 4
+```
+
+最后一个可选参数是验收轮数，范围 `1..16`，默认 `1`；上例在同一进程执行四轮 `batch=1` 验收。直接运行可执行文件时使用 `--validation-runs 4`。每轮重新加载模型并创建 Context、服务和工作区，只复用进程及 CUDA 运行时，用于检查反复创建和销毁后的状态。它与复用模型的稳态性能实验分别统计，遇到失败立即停止。
+
+每轮检查 CPU/CUDA 生成、所选服务响应、计数与释放，以及独立双请求串行/批量对照；`service_rejections_match: true` 还要求重复执行器、重复请求编号、错误长度和错误位置均被拒绝，输出与 Context 保持原状，随后正常批执行仍通过。失败诊断包含阶段、请求编号和预期/实际位置；服务执行失败则检查内部快照 `last_failure`。连续通过若干轮只说明当前样本通过，偶发失败的根因仍需结合首次失败现场确认。
+
+检查长期复用时，在上例命令前设置 `MULTIMODAL_CUDA_SERVICE_ROUNDS=4`，并将最后的验收轮数设为 `1`。可执行文件的对应选项为 `--service-rounds 4`，范围同样为 `1..16`。一次加载模型后，四批请求共用视觉管线、异步服务和 Runner；每批创建新的请求 Context，并要求请求执行器实际销毁、累计 accepted/completed/released 相等、等待与运行请求归零，且相同形状的工作区保持各一个（`batch=1` 没有 Packed Prefill 工作区）。
+
+`batch=1` 的服务轮次交替使用 SSE 和同步响应，至少两轮才能覆盖两者；更大的 batch 每轮同时包含两种响应。`service_round` 逐批输出计数、工作区数量和释放结果，首次失败即停止。各轮使用同一图片与问题，改变图片或 Prompt 需要另起一组验收。多轮模式的阶段耗时为累计值，不能直接与单轮性能样本比较。
 
 若本机已有 `llama.cpp/tools/mtmd/test-1.jpeg`，可以对 JPEG 做额外检查：
 

@@ -110,6 +110,10 @@ EXP-GPU-16 使用该入口覆盖 batch 1/2、上下文 `16/128` 和 Decode `1/8`
 
 等长图文请求还可以显式选择 `PackedEqualLength` Prefill。Runner 把 `B` 个长度为 `T` 的嵌入序列打包为 `[B*T,D]`，共享 Linear 与 FFN；每个请求独立追加 K/V，并按请求执行多查询因果 Attention。模型成功后一次提交所有 Context，任一路径失败则把全部 Context 裁剪回批次开始位置。工作区按 `(batch,tokens_per_request)` 复用。Chapter09 的双请求实验显示该路径仍比串行 Context Prefill 慢约 `7.7%`～`11.7%`，因此 `Adaptive` 当前选择串行路径，Packed 作为正确性和性能研究入口保留。
 
+批执行错误保留原始原因，并标注 Prefill 准备、Packed Prefill 执行、Decode 工作区或 Decode 执行阶段。请求校验错误包含请求编号，位置错误同时包含预期与实际位置。SmolVLM 真实服务验收用重复执行器、重复请求编号、错误长度和错误位置检查拒绝行为：输出、嵌入和 Context 保持原状，失败调用不计入成功次数，随后使用相同执行器完成正常批执行。运行命令与进程内重复验收见[多模态代码说明](../multimodal/README.md)。
+
+共享模型验收通过 `--service-rounds` 让同一 Runner 连续处理多批请求。每批更换请求编号并创建新 Executor/Context，弱引用检查旧 Executor 已释放；同形状的 Prefill/Decode 工作区数量保持固定，服务计数按累计请求数校验。它与 `--validation-runs` 的整轮重建检查互补，前者检查跨批状态复用，后者检查模型与服务反复创建、销毁。
+
 `embedding_request_service_test` 将同一个适配器注入 Chapter10 `HttpAdapter`。同步 completion 与真实 `ResponseWriter` SSE 都生成 `[2,4]`；压力段连续执行 32 个成功请求、8 个 prefill 失败请求，再覆盖客户端断开和 deadline 超时。每次终态后都检查 Context 析构、inflight 归零以及 accepted 与 completed/failed/cancelled/timed_out/released 计数。该测试固定服务复用契约，不解析图片 HTTP body，也不代替真实 SmolVLM 服务 benchmark。
 
 `CudaEmbeddingBatchRunner` 的三参数构造函数可显式指定量化 GEMV 路径，并在创建 Packed Prefill 与 Decode 工作区时传入相同配置。请求级 Context 仍由调用者配置，因为串行 Prefill 和 Runtime 单请求执行直接使用该 Context。SmolVLM 检查器用一个语言路径参数同时配置两者，避免只切换单请求或批量执行的一半。原有两参数构造函数保留 `Adaptive` 默认行为。

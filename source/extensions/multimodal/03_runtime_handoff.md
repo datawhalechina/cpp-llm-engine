@@ -49,6 +49,10 @@ Prompt 解析产生文本片段和图片片段。文本词元经过 Token Embedd
 
 ## 服务与性能边界
 
+异步服务出错时，先分清请求准备、语言 Prefill、Decode 和响应写出四个阶段。内部快照 `last_failure` 保留已收集失败请求的编号和原因，批执行错误进一步说明阶段与位置；客户端仍接收通用错误响应。重复执行器、重复编号或长度、位置错误应在执行前被拒绝，Context 保持原位，后续正确请求仍能执行。
+
+偶发问题还需从两个角度检查资源生命周期。`--validation-runs` 每轮重建模型、Context、服务和工作区，检查反复创建和销毁；`--service-rounds` 则让同一模型、服务和工作区连续处理多批新请求，检查旧请求是否实际释放、累计计数是否守恒，以及工作区是否按固定形状复用。两者均在首次失败时停止，命令见[多模态代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/multimodal/README.md)。性能实验还需明确模型复用方式和计时范围。多轮通过增加当前负载的验证证据，确认根因仍需首次失败时的阶段和原始原因。
+
 视觉与语言计算核使用独立配置。当前 SmolVLM 入口两者均默认选择 Q8_0 单 Warp 路径；`--vision-gemv adaptive` 和 `--language-gemv adaptive` 分别保留旧实现。语言路径同时配置请求 Context 与批量工作区，覆盖 Prefill、单向量 LM Head 和批量 Decode。batch 1/2/4 的语言优化使端到端均值降至基线的约 `75%/82%/81%`，原始样本和优化后剖析见 [EXP-MM-CUDA-04](../../reference/experiment_assets.md#exp-mm-cuda-04)。
 
 阶段指标分别记录图片解码、动态切图、Prompt 分词、Vision Encoder、Projector、嵌入组装和语言 Prefill。共享模型权重、请求中间量与进程 RSS 使用不同口径，比较前需要固定负载和统计范围。
