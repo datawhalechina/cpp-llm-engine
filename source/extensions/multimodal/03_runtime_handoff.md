@@ -61,6 +61,8 @@ Prompt 解析产生文本片段和图片片段。文本词元经过 Token Embedd
 
 长短问题的验收应保留完整文本：先分别建立 CPU Decoder 参考，再把两个问题放进真实 JSON/Base64 请求，由准备器重新分词并组装完整嵌入。较长问题需要更大的请求 Context，服务准入预算也要覆盖它，而 Attention 始终只读取各自历史。让两个问题轮流使用 Completion 与 SSE，可以检查响应是否绑定到正确请求；只重复同一问题或截取已有嵌入前缀，覆盖不到这条准备链路。当前可选入口在进程内验证 `HttpAdapter`，网络传输需单独测试。
 
+检查图片归属时，应保持问题相同，只替换图片。两张原图经过预处理形成同一 Patch 网格，才能进入当前视觉批次；视觉输出按图片拆回，再各自替换 Prompt 中的占位。先检查每份输出与该图的串行参考一致，再检查生成词元，可以区分视觉槽位串位和后续请求状态串用。两个请求轮流使用普通响应与 SSE；每个请求只含一张图片，这与单个 Prompt 包含多张图片是不同的能力。
+
 图文嵌入、32 层 Decoder、真实 Prompt、动态切图服务和 CUDA Context 的固定结果统一查[多模态验证资产](../../reference/experiment_assets.md#多模态cuda-与正确性资产)。CUDA 路径已把 6 个前缀文本词元、64 行视觉向量和 18 个后缀文本词元组成 `88x960` 序列，并复用 Chapter06 Runtime 完成四词元 CPU/CUDA 贪心生成对照。首个词元来自 Prefill logits，后续三个词元由逐词元 Decode 推进，因此四词元生成只增加三次 Context Decode。
 
 服务验收让 Completion 与 SSE 请求先进入一次 `batch=2` 视觉流水线，再分别创建 CUDA Context。两个请求生成相同四词元并独立释放，说明 Chapter10 可以沿用统一终态管理。Chapter08 随后执行一次 Prefill 组批和三次 `batch=2` CUDA Decode，请求位置与 K/V 保持隔离。等长请求的 Packed Prefill 已能共享 Linear/FFN，并为每个请求单独执行多查询 Attention；两轮端到端结果仍慢于串行 Context，因此默认路径保持串行。

@@ -64,6 +64,8 @@ SmolVLM 的可选 `--mixed-length-rounds` 验收使用真实 embedding 的三个
 
 完整问题使用独立的 `--service-alternate-question` 验收：同一图片搭配两个长短不同的问题，经过 JSON/Base64 解析和图文准备，再分别预填充、共同解码；每轮交换普通响应与 SSE 的问题归属，核对各自参考词元、位置和释放计数。运行命令见[多模态代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/multimodal/README.md)，已归档结果见[完整问题验收](../../reference/experiment_assets.md#val-mm-cuda-15)。该入口调用进程内 HTTP 适配器；真实网络、不同图片网格和长期内存压力仍需各自验证。
 
+固定同一个问题、改用不同图片的[图片隔离验收](../../reference/experiment_assets.md#val-mm-cuda-16)则同时检查视觉输出拆回和响应归属。预处理后的网格相同、问题长度相同，因此两份统一嵌入可以执行 Packed Prefill；每张图片的视觉 Attention 与每个请求的语言 K/V 仍各自独立。
+
 ## 分页 K/V 怎样提交
 
 ServiceCore 在准入时把请求 ID 绑定到执行器的分页数据面。进入批量解码前，Scheduler 为每个候选预留一个槽位，并构造词元、位置、请求 ID 和 K/V 写入位置；执行器再通过请求 ID 找到对应页表。Decoder 逐层写入 K/V，Attention 通过页表读取历史和当前行。
