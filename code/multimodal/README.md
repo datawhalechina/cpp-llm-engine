@@ -271,6 +271,10 @@ bash code/multimodal/scripts/run_cuda_smolvlm_context.sh \
 
 扩展 Decode 覆盖时，使用 `MULTIMODAL_CUDA_GENERATION_TOKENS=8`；可执行文件的对应选项是 `--generation-tokens 8`，范围 `4..32`，默认仍为 `4`，仅用于 `mixed-prompt` 或 `mixed-service`。它表示生成上限，遇到 EOS 可以提前结束。验收要求 CPU/CUDA 及服务完整词元序列一致，并按 CPU 参考实际生成的 `G` 个词元核对每请求 `G-1` 次 Decode、最终位置和累计计数，而不是把八词元或十六词元运行仍按三次 Decode 判断。
 
+执行层混合长度验收可在前面的 `mixed-service` 命令前设置 `MULTIMODAL_CUDA_MIXED_LENGTH_ROUNDS=16`；直接调用程序使用 `--mixed-length-rounds 16`（`1..16`，脚本环境变量默认 `0` 表示关闭）。正常服务检查通过后，附加模式从真实图文 embedding 取三个长度相差 1、2 行的前缀，分别建立 CPU 参考，再在同一 CUDA Runner 中执行取消、补位和 batch 2→1→2 的请求更替。参考序列至少需要四词元，保证取消与补位确实发生在其他请求结束前。
+
+`mixed_cuda_round` 记录工作区数量、报告字节、缓存行指针表数量以及设备空闲显存；首轮覆盖全部形状后，后续轮次要求前三类指标不增长，并检查词元、位置、释放与服务计数。该模式验证真实 Decoder 和 K/V 的执行层交接，输入是 embedding 前缀，不是三个完整 HTTP 问题；不同 HTTP Prompt 混排、不同图片网格和长时间显存压力仍需另行验收。
+
 若本机已有 `llama.cpp/tools/mtmd/test-1.jpeg`，可以对 JPEG 做额外检查：
 
 ```bash

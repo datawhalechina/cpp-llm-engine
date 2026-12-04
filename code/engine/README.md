@@ -116,6 +116,14 @@ EXP-GPU-16 使用该入口覆盖 batch 1/2、上下文 `16/128` 和 Decode `1/8`
 
 `embedding_request_service_test` 将同一个适配器注入 Chapter10 `HttpAdapter`。同步 completion 与真实 `ResponseWriter` SSE 都生成 `[2,4]`；压力段连续执行 32 个成功请求、8 个 prefill 失败请求，再覆盖客户端断开和 deadline 超时。每次终态后都检查 Context 析构、inflight 归零以及 accepted 与 completed/failed/cancelled/timed_out/released 计数。该测试固定服务复用契约，不解析图片 HTTP body，也不代替真实 SmolVLM 服务 benchmark。
 
+提前 EOS 使用确定性的合成 Context：生成上限固定为 8，分别在第 1、2、5 个词元输出 EOS，覆盖同步/异步调度与 Completion/SSE 共 12 个请求。长度为 3 的嵌入输入生成 `G` 个词元（含 EOS）后，要求 Prefill 一次、Decode 为 `G-1` 次、最终位置为 `3+G-1`。SSE 逐个检查词元与 step，EOS 后不再出现词元事件；每次请求结束都检查 Executor 弱引用失效、Context 析构及累计计数，随后在同一服务上继续处理下一请求。该测试进入默认 CPU 测试，不需要碰运气等待真实模型生成 EOS，也不代表已验证真实 CUDA 模型的 EOS 数值路径。
+
+交错验收复用一个容量为 2 的 `ServiceCore`，运行 8 轮、32 个请求。每轮输入长度依次为 `1/7/2/6`，在第 `1/5/2/4` 个输出词元遇到 EOS；先提交前两者，短请求结束后补入第三个，第三个在原长请求结束前完成，再补入第四个。测试用不同非 EOS 词元区分请求，核对完整序列、`P+G-1` 位置、每个执行器实际释放以及累计 96 个生成词元。本场景逐步调度合成 Context，明确要求 `model_batch_calls=0`，验证的是连续调度语义，不是实际 CUDA 工作区或显存压力。
+
+真实 CUDA 的可选验收位于 `code/multimodal/examples/cuda_embedding_mixed_validation.h`：三个不同长度 embedding 前缀各有 CPU 生成参考，共用同一 Model、Runner 和 ServiceCore。取消一个已有两词元输出的请求后，先让剩余请求独立 Decode，再补入新 Context，实际覆盖 batch 2 与 1 的工作区复用。`workspace_reported_bytes()` 汇总现有模型工作区字节口径，`row_pointer_table_count()` 单独统计缓存表数量，均在 Runner 锁内读取；请求 K/V、行指针表设备字节及其他 GPU 对象不计入前一个数值。设备剩余显存只作为全局观测值记录，不能替代这些对象级指标。
+
+一张行指针表保存一次行打包或拆回操作所需的设备地址列表；因此表数量衡量的是地址缓存条目，不是请求数量或生成词元数量。观察重复请求时，应同时记录工作区形状、容量和表数量，才能区分新增形状的正常缓存与重复形状下的继续增长。
+
 `CudaEmbeddingBatchRunner` 的三参数构造函数可显式指定量化 GEMV 路径，并在创建 Packed Prefill 与 Decode 工作区时传入相同配置。请求级 Context 仍由调用者配置，因为串行 Prefill 和 Runtime 单请求执行直接使用该 Context。SmolVLM 检查器用一个语言路径参数同时配置两者，避免只切换单请求或批量执行的一半。原有两参数构造函数保留 `Adaptive` 默认行为。
 
 Engine 已支持通过 `TokenizerBackend` 注入 tokenizer。默认路径使用 toy tokenizer；启用 llama.cpp 后，可验证真实 TinyLlama tokenizer 已进入 Engine 的 prompt、Request 和 Runtime 链路：
