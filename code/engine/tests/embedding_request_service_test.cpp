@@ -1,5 +1,5 @@
 // Engine 集成测试：验证预计算 embedding 复用 Chapter10 同步与 SSE 服务链路。
-// 覆盖：每请求 Executor、token 一致性、失败终态、metrics 和 Context 释放。
+// 覆盖：每请求 Executor、提前 EOS、token 一致性、失败终态和 Context 释放。
 // 依赖：使用合成 Decoder Context，不依赖模型、图片、socket、Python 或 GPU。
 // 运行：由 Engine CTest 执行 embedding_request_service_test。
 #include "cpp_llm_engine/embedding_request_executor.h"
@@ -21,13 +21,20 @@ namespace {
 struct ContextState {
     std::size_t embedding_prefill_calls = 0;
     std::size_t decode_calls = 0;
+    std::size_t final_position = 0;
+    bool destroyed = false;
 };
 
 class ServiceEmbeddingContext final
     : public cpp_llm_engine::core::DecoderExecutionContext {
 public:
-    ServiceEmbeddingContext(std::shared_ptr<ContextState> state, bool fail_prefill)
-        : state_(std::move(state)), fail_prefill_(fail_prefill) {}
+    ServiceEmbeddingContext(
+        std::shared_ptr<ContextState> state, bool fail_prefill, std::size_t eos_after = 2,
+        std::size_t non_eos_token = 2)
+        : state_(std::move(state)), fail_prefill_(fail_prefill), eos_after_(eos_after),
+          non_eos_token_(non_eos_token) {}
+
+    ~ServiceEmbeddingContext() override { state_->destroyed = true; }
 
     void reset() override { token_count_ = 0; }
 
@@ -45,8 +52,9 @@ public:
             return cpp_llm_engine::core::Status::error("synthetic visual prefill failure");
         }
         token_count_ = embeddings.token_count;
+        state_->final_position = token_count_;
         logits->assign(5, 0.0f);
-        (*logits)[2] = 1.0f;
+        (*logits)[eos_after_ == 1 ? 4 : non_eos_token_] = 1.0f;
         return cpp_llm_engine::core::Status::ok();
     }
 
@@ -55,8 +63,9 @@ public:
         cpp_llm_engine::core::DecoderLogits* logits) override {
         ++state_->decode_calls;
         ++token_count_;
+        state_->final_position = token_count_;
         logits->assign(5, 0.0f);
-        (*logits)[4] = 1.0f;
+        (*logits)[state_->decode_calls + 1 >= eos_after_ ? 4 : non_eos_token_] = 1.0f;
         return cpp_llm_engine::core::Status::ok();
     }
 
@@ -75,6 +84,8 @@ public:
 private:
     std::shared_ptr<ContextState> state_;
     bool fail_prefill_ = false;
+    std::size_t eos_after_ = 2;
+    std::size_t non_eos_token_ = 2;
     std::size_t token_count_ = 0;
 };
 
@@ -129,6 +140,178 @@ int main() {
     config.eos_token_id = 4;
     chapter06_generation::Runtime runtime(config);
     chapter06_generation::GreedySampler sampler;
+    suite.run("EOS before the token limit stops sync and asynchronous services", [&] {
+        auto early_config = config;
+        early_config.max_new_tokens = 8;
+        chapter06_generation::Runtime early_runtime(early_config);
+        for (const bool asynchronous : {false, true}) {
+            for (const std::size_t eos_after : {1U, 2U, 5U}) {
+                chapter10_serving::ServiceCore service(2, 2);
+                std::unique_ptr<chapter10_serving::AsyncServiceLoop> loop;
+                if (asynchronous) {
+                    loop = std::make_unique<chapter10_serving::AsyncServiceLoop>(
+                        service, early_runtime, sampler);
+                }
+                std::vector<std::shared_ptr<ContextState>> observations;
+                std::weak_ptr<chapter06_generation::RequestModelExecutor> last_executor;
+                chapter10_serving::HttpAdapter adapter(
+                    service, early_runtime, sampler,
+                    [&]() -> std::shared_ptr<chapter06_generation::RequestModelExecutor> {
+                        auto state = std::make_shared<ContextState>();
+                        observations.push_back(state);
+                        auto executor = cpp_llm_engine::EmbeddingRequestExecutor::create(
+                            std::make_unique<ServiceEmbeddingContext>(state, false, eos_after),
+                            make_embeddings());
+                        last_executor = executor;
+                        return executor;
+                    }, {}, {}, loop.get());
+                for (std::size_t protocol = 0; protocol < 2; ++protocol) {
+                    const std::string body = "{\"request_id\":" +
+                        std::to_string(8000 + eos_after * 10 + protocol) +
+                        ",\"prompt_tokens\":[0,0,0]}";
+                    if (protocol == 0) {
+                        const auto response = adapter.handle({"POST", "/v1/completions", body});
+                        CPP_LLM_CHECK_EQ(suite, response.status_code, 200);
+                        std::string tokens = "\"generated_token_ids\":[";
+                        for (std::size_t index = 1; index < eos_after; ++index) tokens += "2,";
+                        tokens += "4]";
+                        CPP_LLM_CHECK(suite, response.body.find(tokens) != std::string::npos);
+                    } else {
+                        RecordingWriter writer;
+                        const auto response = adapter.handle_stream(
+                            {"POST", "/v1/completions", body}, writer);
+                        CPP_LLM_CHECK_EQ(suite, response.status_code, 200);
+                        CPP_LLM_CHECK_EQ(suite, writer.head.status_code, 200);
+                        CPP_LLM_CHECK(suite, writer.finished);
+                        std::size_t cursor = 0;
+                        for (std::size_t index = 0; index < eos_after; ++index) {
+                            const auto event = "data: {\"token\":" +
+                                std::to_string(index + 1 == eos_after ? 4 : 2) +
+                                ",\"step\":" + std::to_string(index) + "}";
+                            const auto found = writer.body.find(event, cursor);
+                            CPP_LLM_REQUIRE(suite, found != std::string::npos);
+                            cursor = found + event.size();
+                        }
+                        CPP_LLM_CHECK(suite, writer.body.find("data: {\"token\":", cursor) ==
+                            std::string::npos);
+                        CPP_LLM_CHECK(suite, writer.body.find("finish_reason\":\"stop") !=
+                            std::string::npos);
+                    }
+                    CPP_LLM_REQUIRE(suite, observations.size() == protocol + 1);
+                    const auto& state = *observations.back();
+                    CPP_LLM_CHECK_EQ(suite, state.embedding_prefill_calls, 1U);
+                    CPP_LLM_CHECK_EQ(suite, state.decode_calls, eos_after - 1);
+                    CPP_LLM_CHECK_EQ(suite, state.final_position, 3 + eos_after - 1);
+                    CPP_LLM_CHECK(suite, state.destroyed);
+                    CPP_LLM_CHECK(suite, last_executor.expired());
+                    const auto snapshot = loop ? loop->snapshot() : chapter10_serving::AsyncServiceSnapshot{};
+                    const auto metrics = loop ? snapshot.metrics : service.metrics();
+                    CPP_LLM_CHECK_EQ(suite, metrics.accepted_total, protocol + 1);
+                    CPP_LLM_CHECK_EQ(suite, metrics.completed_total, protocol + 1);
+                    CPP_LLM_CHECK_EQ(suite, metrics.released_total, protocol + 1);
+                    CPP_LLM_CHECK_EQ(suite, metrics.generated_tokens_total, (protocol + 1) * eos_after);
+                    CPP_LLM_CHECK_EQ(suite, metrics.failed_total, 0U);
+                    CPP_LLM_CHECK_EQ(suite, metrics.cancelled_total, 0U);
+                    CPP_LLM_CHECK_EQ(suite, metrics.timed_out_total, 0U);
+                    if (loop) {
+                        CPP_LLM_CHECK_EQ(suite, snapshot.waiting, 0U);
+                        CPP_LLM_CHECK_EQ(suite, snapshot.running, 0U);
+                        CPP_LLM_CHECK(suite, !snapshot.last_failure);
+                    } else {
+                        CPP_LLM_CHECK_EQ(suite, service.inflight_size(), 0U);
+                    }
+                }
+            }
+        }
+    });
+    suite.run("short requests refill slots while long embedding requests keep decoding", [&] {
+        auto mixed_config = config;
+        mixed_config.max_new_tokens = 8;
+        chapter06_generation::Runtime mixed_runtime(mixed_config);
+        chapter10_serving::ServiceCore service(2, 2);
+        constexpr std::size_t lengths[] = {1, 7, 2, 6};
+        constexpr std::size_t stops[] = {1, 5, 2, 4};
+        constexpr std::size_t tokens[] = {0, 1, 2, 3};
+        constexpr std::size_t waves = 8;
+        for (std::size_t wave = 0; wave < waves; ++wave) {
+            std::vector<std::unique_ptr<chapter06_generation::Request>> requests;
+            std::vector<std::shared_ptr<ContextState>> observations;
+            std::vector<std::weak_ptr<chapter06_generation::RequestModelExecutor>> executors;
+            for (std::size_t index = 0; index < 4; ++index) {
+                requests.push_back(std::make_unique<chapter06_generation::Request>(
+                    chapter06_generation::TokenSequence(lengths[index], 0)));
+                observations.push_back(std::make_shared<ContextState>());
+                executors.emplace_back();
+            }
+            const auto admit = [&](std::size_t index) {
+                cpp_llm_engine::core::DecoderEmbeddingSequence embeddings{
+                    lengths[index], 4, std::vector<float>(lengths[index] * 4, float(index + 1))};
+                auto executor = cpp_llm_engine::EmbeddingRequestExecutor::create(
+                    std::make_unique<ServiceEmbeddingContext>(
+                        observations[index], false, stops[index], tokens[index]),
+                    std::move(embeddings));
+                CPP_LLM_REQUIRE(suite, executor != nullptr);
+                executors[index] = executor;
+                CPP_LLM_REQUIRE(suite, service.admit(
+                    9000 + wave * 4 + index, *requests[index], sampler, executor).accepted());
+            };
+            admit(0);
+            admit(1);
+            const auto first = service.dispatch_step(mixed_runtime, 64);
+            CPP_LLM_CHECK_EQ(suite, first.scheduled_requests, 2U);
+            CPP_LLM_CHECK_EQ(suite, first.model_batch_calls, 0U);
+            CPP_LLM_REQUIRE(suite, requests[0]->finished());
+            CPP_LLM_REQUIRE(suite, !requests[1]->terminal());
+            CPP_LLM_CHECK_EQ(suite, service.release_terminal(), 1U);
+            CPP_LLM_CHECK(suite, executors[0].expired());
+            CPP_LLM_CHECK(suite, !executors[1].expired());
+            admit(2);
+            bool fourth_admitted = false;
+            bool replacement_overlapped = false;
+            for (std::size_t step = 0; step < 16 && service.inflight_size() != 0; ++step) {
+                const auto dispatched = service.dispatch_step(mixed_runtime, 64);
+                CPP_LLM_REQUIRE(suite, dispatched.scheduled_requests > 0);
+                CPP_LLM_CHECK(suite, dispatched.scheduled_requests <= 2);
+                CPP_LLM_CHECK_EQ(suite, dispatched.model_batch_calls, 0U);
+                const bool refill = requests[2]->finished() && !fourth_admitted;
+                if (refill) {
+                    replacement_overlapped = !requests[1]->terminal();
+                }
+                service.release_terminal();
+                if (refill) {
+                    CPP_LLM_CHECK(suite, executors[2].expired());
+                    CPP_LLM_CHECK(suite, !executors[1].expired());
+                    admit(3);
+                    fourth_admitted = true;
+                }
+            }
+            CPP_LLM_CHECK(suite, replacement_overlapped);
+            CPP_LLM_CHECK(suite, fourth_admitted);
+            CPP_LLM_CHECK_EQ(suite, service.inflight_size(), 0U);
+            for (std::size_t index = 0; index < 4; ++index) {
+                chapter06_generation::TokenSequence expected(stops[index], tokens[index]);
+                expected.back() = 4;
+                CPP_LLM_CHECK(suite, requests[index]->finished());
+                CPP_LLM_CHECK(suite, requests[index]->generated() == expected);
+                CPP_LLM_CHECK_EQ(suite, observations[index]->embedding_prefill_calls, 1U);
+                CPP_LLM_CHECK_EQ(suite, observations[index]->decode_calls, stops[index] - 1);
+                CPP_LLM_CHECK_EQ(suite, observations[index]->final_position,
+                    lengths[index] + stops[index] - 1);
+                CPP_LLM_CHECK(suite, observations[index]->destroyed);
+                CPP_LLM_CHECK(suite, executors[index].expired());
+            }
+            const auto metrics = service.metrics();
+            CPP_LLM_CHECK_EQ(suite, metrics.accepted_total, (wave + 1) * 4);
+            CPP_LLM_CHECK_EQ(suite, metrics.completed_total, (wave + 1) * 4);
+            CPP_LLM_CHECK_EQ(suite, metrics.released_total, (wave + 1) * 4);
+            CPP_LLM_CHECK_EQ(suite, metrics.generated_tokens_total, (wave + 1) * 12);
+            CPP_LLM_CHECK_EQ(suite, metrics.failed_total, 0U);
+            CPP_LLM_CHECK_EQ(suite, metrics.cancelled_total, 0U);
+            CPP_LLM_CHECK_EQ(suite, metrics.timed_out_total, 0U);
+            CPP_LLM_CHECK_EQ(suite, metrics.queue_full_total, 0U);
+        }
+    });
+
     suite.run("sync and SSE requests release per-request contexts", [&] {
         chapter10_serving::ServiceCore service(2, 2);
         std::vector<std::weak_ptr<ContextState>> states;

@@ -41,6 +41,10 @@ Runtime 每次提交采样结果后检查：
 | 上下文预算不足 | Prefill 前 | `Rejected`，不产生输出 |
 | 空 logits 或模型错误 | 采样前 | `Failed`，不产生占位词元 |
 
+EOS 词元本身会提交给请求并交给流式输出，但不需要再把它送进一次 Decode。若输入长度为 `P`，实际生成 `G` 个词元（包含 EOS），首个词元来自 Prefill，后面只执行 `G-1` 次 Decode，模型 Context 最终位置为 `P+G-1`。因此首个词元就是 EOS 时，输出长度为 1，Decode 次数为 0，Context 仍停在 `P`。
+
+验证提前停止时，应把长度上限设得更大，例如上限为 8，却固定在第 1、2、5 个词元输出 EOS。若上限与 EOS 位置恰好相同，测试通过也无法区分是 EOS 还是长度上限起作用。Engine 的 `embedding_request_service_test` 用合成 Context 覆盖这些位置，并核对同步响应、SSE、异步服务计数和资源释放；真实模型对照仍用于验证实际计算结果。
+
 ## 验证选择和停止
 
 ```bash
