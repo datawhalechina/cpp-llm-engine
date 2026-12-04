@@ -1,0 +1,82 @@
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /tmp/cpp-llm-multimodal-cuda
+[  6%] Built target chapter06_generation
+[ 11%] Built target chapter07_kv_cache
+[ 22%] Built target chapter01_tensor_loader
+[ 44%] Built target chapter05_quantization
+[ 44%] Built target chapter01_real_tokenizer
+[ 48%] Built target chapter05_quantization_avx2
+[ 71%] Built target cpp_llm_engine_cuda
+[ 82%] Built target cpp_llm_multimodal
+[ 84%] Built target chapter08_scheduling
+[ 84%] Built target cpp_llm_engine_llama_cpu_model
+[ 86%] Built target cpp_llm_engine_llama_cuda_model
+[ 93%] Built target chapter10_serving
+[ 97%] Built target cpp_llm_multimodal_cuda
+[100%] Built target multimodal_cuda_smolvlm_context_inspect
+service_round: 1/4 batch=4 accepted=4 completed=4 released=4 decode_workspaces=1 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+service_round: 2/4 batch=4 accepted=8 completed=8 released=8 decode_workspaces=1 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+service_round: 3/4 batch=4 accepted=12 completed=12 released=12 decode_workspaces=1 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+service_round: 4/4 batch=4 accepted=16 completed=16 released=16 decode_workspaces=1 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+decoder_layers: 32
+vision_mode: full-tile
+prompt_mode: mixed-text-vision
+vision_gemv_path: q8-warp
+vision_attention_path: three-stage
+vision_reference_max_error: 0
+language_gemv_path: q8-warp
+visual_tokens: 64
+text_tokens: 18
+prompt_prefix_tokens: 6
+prompt_suffix_tokens: 12
+sequence_tokens: 82
+hidden_size: 960
+logits_maximum_error: 5.149841309e-05
+logits_cosine_similarity: 1
+cpu_greedy_token: 378
+cuda_greedy_token: 378
+decode_performed: true
+decode_logits_maximum_error: 4.553794861e-05
+decode_logits_cosine_similarity: 1
+cpu_decode_greedy_token: 2443
+cuda_decode_greedy_token: 2443
+runtime_generated_tokens: 378,2443,3593,253
+runtime_generated_text:  The image contains a
+runtime_context_positions: 85,85
+service_mode: true
+service_batch_size: 4
+service_sync_match: true
+service_stream_match: true
+service_metrics_match: true
+service_factory_calls: 16
+service_vision_batch_calls: 4
+service_vision_max_batch_size: 4
+service_async_prefill_group_calls: 4
+service_async_tensor_batch_requests: 48
+service_async_packed_prefill_calls: 4
+service_batch_match: true
+service_rejections_match: true
+service_batch_released: true
+service_model_batch_calls: 3
+service_tensor_batch_requests: 6
+service_prefill_group_calls: 1
+service_prefill_group_requests: 2
+service_batch_workspaces: 1
+service_packed_prefill_calls: 1
+service_prefill_workspaces: 1
+service_request_parse_image_decode_ms: 0.141906
+service_preprocess_ms: 90.417305
+service_vision_ms: 6895.532164
+service_embedding_composition_ms: 15.620535
+service_language_prefill_calls: 4
+service_language_prefill_requests: 16
+service_language_prefill_ms: 1062.774973
+service_language_decode_calls: 12
+service_language_decode_requests: 48
+service_language_decode_ms: 166.511061
+service_end_to_end_ms: 8300.86232
+service_serial_prefill_ms: 127.323625
+service_batched_prefill_ms: 125.379
+context_positions: 83,83
+cpu_cuda_match: true
