@@ -60,7 +60,9 @@ CUDA 执行器按批量大小保存持久化工作区（workspace）。例如，
 
 当运行集合从两个请求缩成一个、再补回两个时，缓存从一种形状增加到两种形状是预期行为。检查增长时，应先走完这组形状，再重复相同过程，观察工作区容量与内部缓存表是否继续增加。设备剩余显存还受到其他对象和进程影响，不能直接等同于某个 Runner 的占用。
 
-SmolVLM 的可选 `--mixed-length-rounds` 验收使用真实 embedding 的三个不同长度前缀，分别建立 CPU 参考，再在 CUDA 中检查取消、补位、独立位置和 batch 2/1 工作区复用。它验证执行层的长度隔离；完整 HTTP 问题准备、不同图片网格和长时间内存压力需要另设负载。
+SmolVLM 的可选 `--mixed-length-rounds` 验收使用真实 embedding 的三个不同长度前缀，分别建立 CPU 参考，再在 CUDA 中检查取消、补位、独立位置和 batch 2/1 工作区复用。容量可以统一预留，也可以按各自输入长度加生成预算分配，验证历史长度和容量分别变化时的请求隔离。
+
+完整问题使用独立的 `--service-alternate-question` 验收：同一图片搭配两个长短不同的问题，经过 JSON/Base64 解析和图文准备，再分别预填充、共同解码；每轮交换普通响应与 SSE 的问题归属，核对各自参考词元、位置和释放计数。运行命令见[多模态代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/multimodal/README.md)，已归档结果见[完整问题验收](../../reference/experiment_assets.md#val-mm-cuda-15)。该入口调用进程内 HTTP 适配器；真实网络、不同图片网格和长期内存压力仍需各自验证。
 
 ## 分页 K/V 怎样提交
 
