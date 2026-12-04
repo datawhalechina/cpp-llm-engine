@@ -15,6 +15,8 @@ service_batch="${6:-2}"
 vision_gemv_path="${7:-q8-warp}"
 language_gemv_path="${8:-q8-warp}"
 vision_attention_path="${9:-three-stage}"
+validation_runs="${10:-1}"
+service_rounds="${MULTIMODAL_CUDA_SERVICE_ROUNDS:-1}"
 build_dir="${MULTIMODAL_CUDA_BUILD_DIR:-${TMPDIR:-/tmp}/cpp-llm-multimodal-cuda}"
 llama_cpp_root="${LLAMA_CPP_ROOT:-${repo_root}/llama.cpp}"
 llama_cpp_build_dir="${LLAMA_CPP_BUILD_DIR:-${llama_cpp_root}/build}"
@@ -25,6 +27,22 @@ for asset in "${mmproj}" "${model}" "${image}"; do
         exit 2
     fi
 done
+if ! [[ "${validation_runs}" =~ ^([1-9]|1[0-6])$ ]]; then
+    echo "validation runs must be between 1 and 16" >&2
+    exit 2
+fi
+if [[ "${validation_runs}" != 1 && "${mode}" != "mixed-service" ]]; then
+    echo "repeated validation through this script requires mixed-service" >&2
+    exit 2
+fi
+if ! [[ "${service_rounds}" =~ ^([1-9]|1[0-6])$ ]]; then
+    echo "service rounds must be between 1 and 16" >&2
+    exit 2
+fi
+if [[ "${service_rounds}" != 1 && "${mode}" != "mixed-service" ]]; then
+    echo "service rounds requires mixed-service" >&2
+    exit 2
+fi
 if [[ "${mode}" != "single-row" && "${mode}" != "full-tile" && \
       "${mode}" != "mixed-prompt" && "${mode}" != "mixed-service" ]]; then
     echo "context mode must be single-row, full-tile, mixed-prompt, or mixed-service" >&2
@@ -84,6 +102,8 @@ elif [[ "${mode}" == "mixed-service" ]]; then
     "${build_dir}/multimodal_cuda_smolvlm_context_inspect" \
         "${mmproj}" "${model}" "${image}" --mixed-service "${question}" \
         --service-batch "${service_batch}" \
+        --validation-runs "${validation_runs}" \
+        --service-rounds "${service_rounds}" \
         --vision-gemv "${vision_gemv_path}" --language-gemv "${language_gemv_path}" \
         --vision-attention "${vision_attention_path}"
 elif [[ "${mode}" == "full-tile" ]]; then

@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -147,13 +148,15 @@ bool contains_tokens_in_order(
 
 }  // namespace
 
-int main(int argc, char** argv) {
+static int run_validation(int argc, char** argv) {
     if (argc < 4) {
         std::cerr << "usage: multimodal_cuda_smolvlm_context_inspect "
                      "<mmproj.gguf> <model.gguf> <image> "
                      "[--full-tile | --mixed-prompt <question> | "
                      "--mixed-service <question>] "
                      "[--service-batch <positive integer>] "
+                     "[--validation-runs <1..16>] "
+                     "[--service-rounds <1..16>] "
                      "[--vision-gemv adaptive|q8-warp] "
                      "[--language-gemv adaptive|q8-warp] "
                      "[--vision-attention three-stage|warp-softmax|cooperative]\n";
@@ -163,6 +166,8 @@ int main(int argc, char** argv) {
     bool mixed_prompt = false;
     bool full_tile = false;
     std::size_t service_batch_size = 2;
+    std::size_t service_rounds = 1;
+    bool service_rounds_seen = false;
     std::string question;
     std::string vision_gemv_path = "q8-warp";
     std::string language_gemv_path = "q8-warp";
@@ -197,6 +202,17 @@ int main(int argc, char** argv) {
                 std::cerr << "service batch size must be between 1 and 16\n";
                 return 2;
             }
+        } else if (option == "--service-rounds" && option_index < argc) {
+            const std::string_view value(argv[option_index++]);
+            const auto parsed = std::from_chars(
+                value.data(), value.data() + value.size(), service_rounds);
+            if (!service_mode || service_rounds_seen || parsed.ec != std::errc{} ||
+                parsed.ptr != value.data() + value.size() ||
+                service_rounds == 0 || service_rounds > 16) {
+                std::cerr << "service rounds requires mixed service mode and one count between 1 and 16\n";
+                return 2;
+            }
+            service_rounds_seen = true;
         } else if ((option == "--vision-gemv" || option == "--language-gemv") &&
                    option_index < argc) {
             auto& selected = option == "--vision-gemv"
@@ -518,6 +534,7 @@ int main(int argc, char** argv) {
     bool service_metrics_match = false;
     std::size_t service_factory_calls = 0;
     bool service_batch_match = false;
+    bool service_rejections_match = false;
     bool service_batch_released = false;
     std::size_t service_model_batch_calls = 0;
     std::size_t service_tensor_batch_requests = 0;
@@ -638,6 +655,8 @@ int main(int argc, char** argv) {
             chapter10_serving::AsyncServiceLoop async_service(
                 service, runtime, sampler, 2048, 0,
                 std::chrono::milliseconds(10));
+            std::vector<std::weak_ptr<chapter06_generation::RequestModelExecutor>>
+                service_executors;
             chapter10_serving::CompletionRequestCollector preparation_collector(
                 [&](const std::vector<chapter10_serving::HttpRequest>& requests,
                     std::vector<chapter10_serving::CompletionPreparationResult>* results) {
@@ -798,6 +817,7 @@ int main(int argc, char** argv) {
                         }
                         result.prepared.prompt_positions.assign(
                             request_embeddings.token_count, 0);
+                        service_executors.push_back(result.prepared.executor);
                         result.status =
                             chapter10_serving::CompletionPrepareStatus::ready;
                     }
@@ -811,98 +831,139 @@ int main(int argc, char** argv) {
             chapter10_serving::HttpAdapter adapter(
                 service, runtime, sampler, {}, {}, {},
                 &async_service, &preparation_collector);
-            std::vector<chapter10_serving::HttpResponse> responses(
-                service_batch_size);
-            std::vector<std::string> request_bodies;
-            request_bodies.reserve(service_batch_size);
-            for (std::size_t index = 0; index < service_batch_size; ++index) {
-                request_bodies.push_back(service_request_body(
-                    901 + index, image, question));
-            }
-            chapter10_serving::HttpResponse stream_response;
-            RecordingWriter writer;
-            const std::size_t stream_request_index =
-                service_batch_size == 1 ? 0 : 1;
-            std::vector<std::thread> clients;
-            clients.reserve(service_batch_size);
-            cudaProfilerStart();
-            const auto service_started = std::chrono::steady_clock::now();
-            for (std::size_t index = 0; index < service_batch_size; ++index) {
-                if (index == stream_request_index) {
-                    clients.emplace_back([&, index] {
-                        stream_response = adapter.handle_stream({
-                            "POST", "/v1/completions", request_bodies[index]}, writer);
-                    });
-                } else {
-                    clients.emplace_back([&, index] {
-                        responses[index] = adapter.handle({
-                            "POST", "/v1/completions", request_bodies[index]});
-                    });
+            // 同一模型、服务与工作区处理多轮请求；每轮只重建请求对象。
+            for (std::size_t service_round = 1; service_round <= service_rounds; ++service_round) {
+                std::vector<chapter10_serving::HttpResponse> responses(
+                    service_batch_size);
+                std::vector<std::string> request_bodies;
+                request_bodies.reserve(service_batch_size);
+                for (std::size_t index = 0; index < service_batch_size; ++index) {
+                    request_bodies.push_back(service_request_body(
+                        901 + (service_round - 1) * service_batch_size + index, image, question));
+                }
+                chapter10_serving::HttpResponse stream_response;
+                RecordingWriter writer;
+                const std::size_t stream_request_index =
+                    service_batch_size == 1
+                        ? (service_round % 2 == 1 ? 0 : service_batch_size) : 1;
+                std::vector<std::thread> clients;
+                clients.reserve(service_batch_size);
+                cudaProfilerStart();
+                const auto service_started = std::chrono::steady_clock::now();
+                for (std::size_t index = 0; index < service_batch_size; ++index) {
+                    if (index == stream_request_index) {
+                        clients.emplace_back([&, index] {
+                            stream_response = adapter.handle_stream({
+                                "POST", "/v1/completions", request_bodies[index]}, writer);
+                        });
+                    } else {
+                        clients.emplace_back([&, index] {
+                            responses[index] = adapter.handle({
+                                "POST", "/v1/completions", request_bodies[index]});
+                        });
+                    }
+                }
+                for (auto& client : clients) client.join();
+                service_end_to_end_ms += std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - service_started).count();
+                cudaProfilerStop();
+                service_sync_match = true;
+                for (std::size_t index = 0; index < service_batch_size; ++index) {
+                    if (index == stream_request_index) continue;
+                    service_sync_match = service_sync_match &&
+                        responses[index].status_code == 200 &&
+                        responses[index].body.find(
+                            token_array_json(runtime_cuda_tokens)) != std::string::npos;
+                    if (responses[index].status_code != 200 ||
+                        responses[index].body.find(token_array_json(runtime_cuda_tokens)) ==
+                            std::string::npos) {
+                        std::cerr << "SmolVLM completion verification failed: round="
+                                  << service_round << " index=" << index
+                                  << " status=" << responses[index].status_code
+                                  << " response=" << responses[index].body << '\n';
+                    }
+                }
+                service_stream_match = stream_request_index == service_batch_size ||
+                    (stream_response.status_code == 200 &&
+                    writer.headers_written && writer.finished &&
+                    writer.head.status_code == 200 &&
+                    writer.head.content_type == "text/event-stream" &&
+                    contains_tokens_in_order(writer.body, runtime_cuda_tokens) &&
+                    writer.body.find("\"finish_reason\":\"stop\"") !=
+                        std::string::npos);
+                const auto service_snapshot = async_service.snapshot();
+                if (service_snapshot.last_failure) {
+                    std::cerr << "SmolVLM service request failed: request_id="
+                              << service_snapshot.last_failure->request_id
+                              << " reason=" << service_snapshot.last_failure->reason << '\n';
+                }
+                if (!service_stream_match) {
+                    std::cerr << "SmolVLM SSE verification failed: status="
+                              << stream_response.status_code << " response="
+                              << stream_response.body << " events=" << writer.body << '\n';
+                }
+                const auto& metrics = service_snapshot.metrics;
+                const auto collector_stats = preparation_collector.stats();
+                service_vision_batch_calls = collector_stats.batch_calls;
+                service_vision_max_batch_size = collector_stats.max_batch_size;
+                service_async_prefill_group_calls =
+                    service_snapshot.dispatch.prefill_group_calls;
+                service_async_tensor_batch_requests =
+                    service_snapshot.dispatch.tensor_batch_requests;
+                service_async_packed_prefill_calls =
+                    service_runner.packed_prefill_count();
+                const auto service_timing = service_runner.timing();
+                service_timed_prefill_calls = service_timing.prefill_calls;
+                service_timed_prefill_requests = service_timing.prefill_requests;
+                service_timed_decode_calls = service_timing.decode_calls;
+                service_timed_decode_requests = service_timing.decode_requests;
+                service_language_prefill_ms = service_timing.prefill_seconds * 1000.0;
+                service_language_decode_ms = service_timing.decode_seconds * 1000.0;
+                const auto completed_requests = service_round * service_batch_size;
+                const bool executors_released = service_executors.size() == completed_requests &&
+                    std::all_of(service_executors.begin(), service_executors.end(),
+                        [](const auto& executor) { return executor.expired(); });
+                service_metrics_match = service_factory_calls == completed_requests &&
+                    service_vision_batch_calls == service_round &&
+                    service_vision_max_batch_size == service_batch_size &&
+                    service_async_prefill_group_calls == service_round &&
+                    service_async_packed_prefill_calls ==
+                        (service_batch_size > 1 ? service_round : 0U) &&
+                    service_async_tensor_batch_requests == 3 * completed_requests &&
+                    service_timed_prefill_calls == service_round &&
+                    service_timed_prefill_requests == completed_requests &&
+                    service_timed_decode_calls == 3 * service_round &&
+                    service_timed_decode_requests == 3 * completed_requests &&
+                    metrics.accepted_total == completed_requests &&
+                    metrics.completed_total == completed_requests &&
+                    metrics.released_total == completed_requests &&
+                    metrics.generated_tokens_total == 4 * completed_requests &&
+                    metrics.failed_total == 0 && metrics.cancelled_total == 0 &&
+                    metrics.timed_out_total == 0 && metrics.queue_full_total == 0 &&
+                    metrics.duplicate_total == 0 && metrics.invalid_total == 0 &&
+                    executors_released && !service_snapshot.last_failure &&
+                    service_runner.workspace_count() == 1 &&
+                    service_runner.prefill_workspace_count() == (service_batch_size > 1 ? 1U : 0U) &&
+                    service_snapshot.waiting == 0 && service_snapshot.running == 0;
+                if (service_rounds > 1) {
+                    std::cout << "service_round: " << service_round << '/' << service_rounds
+                              << " batch=" << service_batch_size
+                              << " accepted=" << metrics.accepted_total
+                              << " completed=" << metrics.completed_total
+                              << " released=" << metrics.released_total
+                              << " decode_workspaces=" << service_runner.workspace_count()
+                              << " prefill_workspaces=" << service_runner.prefill_workspace_count()
+                              << " executors_released=" << (executors_released ? "true" : "false")
+                              << " sse_requests=" << (stream_request_index < service_batch_size ? 1 : 0)
+                              << " status=" << (service_sync_match && service_stream_match &&
+                                  service_metrics_match ? "PASS" : "FAIL") << std::endl;
+                }
+                if (!service_sync_match || !service_stream_match || !service_metrics_match) {
+                    std::cerr << "SmolVLM shared service failed at round " << service_round
+                              << " batch=" << service_batch_size << '\n';
+                    return 1;
                 }
             }
-            for (auto& client : clients) client.join();
-            service_end_to_end_ms = std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - service_started).count();
-            cudaProfilerStop();
-            service_sync_match = true;
-            for (std::size_t index = 0; index < service_batch_size; ++index) {
-                if (index == stream_request_index) continue;
-                service_sync_match = service_sync_match &&
-                    responses[index].status_code == 200 &&
-                    responses[index].body.find(
-                        token_array_json(runtime_cuda_tokens)) != std::string::npos;
-            }
-            service_stream_match = stream_response.status_code == 200 &&
-                writer.headers_written && writer.finished &&
-                writer.head.status_code == 200 &&
-                writer.head.content_type == "text/event-stream" &&
-                contains_tokens_in_order(writer.body, runtime_cuda_tokens) &&
-                writer.body.find("\"finish_reason\":\"stop\"") !=
-                    std::string::npos;
-            const auto service_snapshot = async_service.snapshot();
-            if (service_snapshot.last_failure) {
-                std::cerr << "SmolVLM service request failed: request_id="
-                          << service_snapshot.last_failure->request_id
-                          << " reason=" << service_snapshot.last_failure->reason << '\n';
-            }
-            if (!service_stream_match) {
-                std::cerr << "SmolVLM SSE verification failed: status="
-                          << stream_response.status_code << " response="
-                          << stream_response.body << " events=" << writer.body << '\n';
-            }
-            const auto& metrics = service_snapshot.metrics;
-            const auto collector_stats = preparation_collector.stats();
-            service_vision_batch_calls = collector_stats.batch_calls;
-            service_vision_max_batch_size = collector_stats.max_batch_size;
-            service_async_prefill_group_calls =
-                service_snapshot.dispatch.prefill_group_calls;
-            service_async_tensor_batch_requests =
-                service_snapshot.dispatch.tensor_batch_requests;
-            service_async_packed_prefill_calls =
-                service_runner.packed_prefill_count();
-            const auto service_timing = service_runner.timing();
-            service_timed_prefill_calls = service_timing.prefill_calls;
-            service_timed_prefill_requests = service_timing.prefill_requests;
-            service_timed_decode_calls = service_timing.decode_calls;
-            service_timed_decode_requests = service_timing.decode_requests;
-            service_language_prefill_ms = service_timing.prefill_seconds * 1000.0;
-            service_language_decode_ms = service_timing.decode_seconds * 1000.0;
-            service_metrics_match = service_factory_calls == service_batch_size &&
-                service_vision_batch_calls == 1 &&
-                service_vision_max_batch_size == service_batch_size &&
-                service_async_prefill_group_calls == 1 &&
-                service_async_packed_prefill_calls ==
-                    (service_batch_size > 1 ? 1U : 0U) &&
-                service_async_tensor_batch_requests == 3 * service_batch_size &&
-                service_timed_prefill_calls == 1 &&
-                service_timed_prefill_requests == service_batch_size &&
-                service_timed_decode_calls == 3 &&
-                service_timed_decode_requests == 3 * service_batch_size &&
-                metrics.accepted_total == service_batch_size &&
-                metrics.completed_total == service_batch_size &&
-                metrics.released_total == service_batch_size &&
-                metrics.generated_tokens_total == 4 * service_batch_size &&
-                service_snapshot.waiting == 0 && service_snapshot.running == 0;
             auto serial_executor_a = cpp_llm_engine::EmbeddingRequestExecutor::create(
                 create_language_context(embeddings.token_count + 4, &error),
                 embeddings,
@@ -951,6 +1012,49 @@ int main(int argc, char** argv) {
                 create_language_context(embeddings.token_count + 4, &error),
                 embeddings,
                 &error);
+            if (batch_executor_a == nullptr || batch_executor_b == nullptr) {
+                std::cerr << "SmolVLM batch executor creation failed: " << error << '\n';
+                return 1;
+            }
+            // 拒绝错误输入后，仍用这两个执行器完成后面的真实批执行。
+            std::vector<chapter06_generation::Logits> rejected_output{{-123.0f}};
+            const auto original_output = rejected_output;
+            const auto original_storage = batch_executor_a->embedding_storage_bytes();
+            std::string rejected_error;
+            const bool duplicate_executor_rejected = !batch_runner.prefill_batch(
+                {batch_executor_a, batch_executor_a}, {positions, positions},
+                {903, 904}, &rejected_output, &rejected_error) &&
+                rejected_error.find("request_id=904") != std::string::npos;
+            const bool duplicate_id_rejected = !batch_runner.prefill_batch(
+                {batch_executor_a, batch_executor_b}, {positions, positions},
+                {903, 903}, &rejected_output, &rejected_error) &&
+                rejected_error.find("request_id=903") != std::string::npos;
+            const chapter06_generation::TokenSequence wrong_length(positions.size() + 1, 0);
+            const bool length_rejected = !batch_runner.prefill_batch(
+                {batch_executor_a, batch_executor_b}, {wrong_length, wrong_length},
+                {903, 904}, &rejected_output, &rejected_error) &&
+                rejected_error.find("embedding prefill request_id=903") != std::string::npos;
+            const bool position_rejected = !batch_runner.decode_batch(
+                {batch_executor_a}, {0}, {1}, {903}, &rejected_output, &rejected_error) &&
+                rejected_error.find("request_id=903 expected_position=1 actual_position=0") !=
+                    std::string::npos;
+            const auto rejected_timing = batch_runner.timing();
+            service_rejections_match = duplicate_executor_rejected && duplicate_id_rejected &&
+                length_rejected && position_rejected && rejected_output == original_output &&
+                !batch_executor_a->prefilled() && !batch_executor_b->prefilled() &&
+                batch_executor_a->context_token_count() == 0 &&
+                batch_executor_b->context_token_count() == 0 &&
+                batch_executor_a->embedding_storage_bytes() == original_storage &&
+                batch_executor_b->embedding_storage_bytes() == original_storage &&
+                batch_runner.workspace_count() == 0 &&
+                batch_runner.prefill_workspace_count() == 0 &&
+                rejected_timing.prefill_calls == 0 && rejected_timing.decode_calls == 0;
+            if (!service_rejections_match) {
+                std::cerr << "SmolVLM CUDA batch rejection checks failed: "
+                          << duplicate_executor_rejected << ',' << duplicate_id_rejected << ','
+                          << length_rejected << ',' << position_rejected << '\n';
+                return 1;
+            }
             chapter06_generation::Request batch_request_a(positions);
             chapter06_generation::Request batch_request_b(positions);
             chapter10_serving::ServiceCore batch_service(
@@ -972,6 +1076,22 @@ int main(int argc, char** argv) {
             service_prefill_group_calls += batch_prefill_stats.prefill_group_calls;
             service_prefill_group_requests +=
                 batch_prefill_stats.prefill_group_requests;
+            const auto position_before_rejection = batch_executor_a->context_token_count();
+            const bool aligned_position_rejected = batch_executor_a->prefilled() &&
+                !batch_runner.decode_batch(
+                    {batch_executor_a}, {0}, {position_before_rejection + 1}, {903},
+                    &rejected_output, &rejected_error) &&
+                rejected_error.find("expected_position=" +
+                    std::to_string(position_before_rejection + 1) + " actual_position=" +
+                    std::to_string(position_before_rejection)) != std::string::npos &&
+                batch_executor_a->context_token_count() == position_before_rejection &&
+                rejected_output == original_output && batch_runner.workspace_count() == 0 &&
+                batch_runner.timing().decode_calls == 0;
+            service_rejections_match = service_rejections_match && aligned_position_rejected;
+            if (!aligned_position_rejected) {
+                std::cerr << "SmolVLM prefilled position rejection failed: "
+                          << rejected_error << '\n';
+            }
             for (std::size_t step = 1;
                  step < 8 &&
                      (!batch_request_a.terminal() || !batch_request_b.terminal());
@@ -1020,7 +1140,7 @@ int main(int argc, char** argv) {
                           << '\n';
             }
             matched = matched && service_sync_match && service_stream_match &&
-                service_metrics_match && service_batch_match &&
+                service_metrics_match && service_batch_match && service_rejections_match &&
                 service_batch_released;
         }
 #else
@@ -1088,6 +1208,8 @@ int main(int argc, char** argv) {
               << service_async_packed_prefill_calls << '\n'
               << "service_batch_match: "
               << (service_batch_match ? "true" : "false") << '\n'
+              << "service_rejections_match: "
+              << (service_rejections_match ? "true" : "false") << '\n'
               << "service_batch_released: "
               << (service_batch_released ? "true" : "false") << '\n'
               << "service_model_batch_calls: "
@@ -1131,4 +1253,45 @@ int main(int argc, char** argv) {
               << cuda_context->position() << '\n'
               << "cpu_cuda_match: " << (matched ? "true" : "false") << '\n';
     return matched ? 0 : 1;
+}
+
+int main(int argc, char** argv) {
+    std::size_t runs = 1;
+    bool runs_seen = false;
+    std::vector<char*> arguments{argv[0]};
+    for (int index = 1; index < argc; ++index) {
+        if (std::string_view(argv[index]) != "--validation-runs") {
+            arguments.push_back(argv[index]);
+            continue;
+        }
+        if (runs_seen || index + 1 == argc) {
+            std::cerr << "--validation-runs requires one count between 1 and 16\n";
+            return 2;
+        }
+        runs_seen = true;
+        const std::string_view value(argv[++index]);
+        const auto parsed = std::from_chars(value.data(), value.data() + value.size(), runs);
+        if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() ||
+            runs == 0 || runs > 16) {
+            std::cerr << "validation run count must be between 1 and 16\n";
+            return 2;
+        }
+    }
+    const int forwarded_count = static_cast<int>(arguments.size());
+    arguments.push_back(nullptr);
+    for (std::size_t run = 1; run <= runs; ++run) {
+        if (runs > 1) std::cout << "validation_run_begin: " << run << '/' << runs << std::endl;
+        int status = 1;
+        try {
+            // 每轮重建模型、Context、服务和工作区；只复用进程与 CUDA 运行时。
+            status = run_validation(forwarded_count, arguments.data());
+        } catch (const std::exception& error) {
+            std::cerr << "validation run " << run << " threw: " << error.what() << '\n';
+        }
+        if (runs > 1) std::cout << "validation_run_status: " << run << ' '
+                               << (status == 0 ? "PASS" : "FAIL") << std::endl;
+        if (status != 0) return status;
+    }
+    if (runs > 1) std::cout << "validation_runs_passed: " << runs << '\n';
+    return 0;
 }
