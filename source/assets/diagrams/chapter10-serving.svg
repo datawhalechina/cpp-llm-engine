@@ -79,15 +79,15 @@
 
   <text x="1227" y="376" text-anchor="middle" class="box-title">词元写回</text>
   <text x="1227" y="407" text-anchor="middle" class="box-sub">完整响应 Completion 或 SSE event</text>
-  <text x="1227" y="434" text-anchor="middle" class="code">token · step · finish reason</text>
+  <text x="1227" y="434" text-anchor="middle" class="code">异步消费事件，不阻塞模型循环</text>
 
   <path d="M275 400 H297" stroke="#315f56" stroke-width="3" marker-end="url(#arrow)"/>
   <path d="M515 400 H537" stroke="#315f56" stroke-width="3" marker-end="url(#arrow)"/>
   <path d="M755 400 H777" stroke="#315f56" stroke-width="3" marker-end="url(#arrow)"/>
   <path d="M1050 400 H1072" stroke="#315f56" stroke-width="3" marker-end="url(#arrow)"/>
 
-  <path d="M1227 460 V500 Q1227 520 1207 520 H674 Q654 520 654 500 V473" fill="none" stroke="#315f56" stroke-width="3" marker-end="url(#arrow)"/>
-  <text x="940" y="512" text-anchor="middle" class="box-sub">未终止：下一个 step 重新选择</text>
+  <path d="M920 460 V500 Q920 520 900 520 H674 Q654 520 654 500 V473" fill="none" stroke="#315f56" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="800" y="512" text-anchor="middle" class="box-sub">模型未终止：重新调度</text>
 
   <rect x="70" y="570" width="410" height="108" rx="18" fill="#fff5ec" stroke="#d89570" stroke-width="2"/>
   <text x="275" y="605" text-anchor="middle" class="box-title">异常事件进入同一终态</text>
@@ -97,11 +97,11 @@
   <rect x="630" y="560" width="740" height="128" rx="20" fill="#163f38" filter="url(#shadow)"/>
   <text x="1000" y="598" text-anchor="middle" class="chapter">统一终态释放</text>
   <text x="1000" y="630" text-anchor="middle" class="chapter-sub">发布缓存 → 释放请求数据面 → 清理历史与服务条目 → 外层清理 Request / Handle</text>
-  <text x="1000" y="658" text-anchor="middle" class="code white">事务已由 Chapter08 结束 · release_terminal() · inflight = 0</text>
+  <text x="1000" y="658" text-anchor="middle" class="code white">该请求退出 inflight · 共享缓存引用可保留 · 清理错误另记</text>
 
   <path d="M275 460 V557" fill="none" stroke="#b35a32" stroke-width="3" marker-end="url(#arrow-warm)"/>
   <path d="M480 624 H617" fill="none" stroke="#b35a32" stroke-width="3" marker-end="url(#arrow-warm)"/>
-  <path d="M1227 460 V540 H1140 V548" fill="none" stroke="#315f56" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M1020 460 V540 H1140 V548" fill="none" stroke="#315f56" stroke-width="3" marker-end="url(#arrow)"/>
 
   <rect x="70" y="738" width="1300" height="48" rx="16" fill="#d9e7e2"/>
   <text x="720" y="768" text-anchor="middle" class="box-sub">贯穿验证：请求状态唯一 · 词元顺序稳定 · K/V 与 Context 不泄漏 · 指标来自状态转换</text>

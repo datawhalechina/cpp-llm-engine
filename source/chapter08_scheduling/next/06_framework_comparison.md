@@ -17,14 +17,17 @@
 
 vLLM V1 使用统一的待计算词元差值覆盖 Prefill、Decode、前缀命中和推测解码；SGLang 把排序与 Radix Cache 命中结合；TensorRT-LLM 先做容量筛选，再组成 MicroBatch；llama.cpp 以 slot 和实用服务器参数组织连续批处理。
 
-| 框架 | 阅读重点 | 本教程对应位置 |
+| 框架 | 怎样实现请求选择 | 本教程对应位置 |
 | --- | --- | --- |
-| vLLM | 统一 token budget、KV 分配、抢占和异步调度 | 08.2、08.3、08.5 |
+| [vLLM V1 Scheduler](https://github.com/vllm-project/vllm/blob/main/vllm/v1/core/sched/scheduler.py) | 用已计算与待计算词元差值组织本步工作，并联合词元预算、K/V 分配与抢占 | 08.2、08.3、08.5 |
 | nano-vLLM | 最小 Python Scheduler 与 Paged KV 骨架 | 08.2、08.4 |
 | Mini-SGLang | Prefill/Decode 队列和 normal/overlap loop | 08.3、08.5 |
-| SGLang | LPM、Radix Cache 和缓存感知排序 | Chapter07、08.3 |
-| TensorRT-LLM | Capacity Scheduler 与 MicroBatch Scheduler | 08.2、08.4 |
+| [SGLang Scheduler](https://github.com/sgl-project/sglang/blob/main/python/sglang/srt/managers/scheduler.py) | 结合前缀命中组织 Prefill 候选，维护运行批次；普通循环与重叠循环分别组织主机和设备工作 | Chapter07、08.3、08.5 |
+| [TensorRT-LLM PyTorch Scheduler](https://github.com/NVIDIA/TensorRT-LLM/blob/main/docs/source/torch/scheduler.md) | CapacityScheduler 先筛出资源能容纳的请求，MicroBatchScheduler 再选择实际微批次 | 08.2、08.4 |
+| [DeepInfer Scheduler](https://github.com/deepseek-ai/DeepInfer/blob/main/csrc/engine/scheduler.hpp) | 结合等待/运行序列、块资源和 Prefill/Completion 实例角色生成调度结果，再交给 Worker | 08.2、08.5；实例角色留作分布式扩展 |
 | llama.cpp | slot、连续批处理和共享上下文容量 | 08.1、08.2 |
+
+核验日期为 2026-12-05。比较时先固定“本步预算、缓存是否可用、未完成工作是否可再次提交”这三个问题，再看各框架策略。重叠调度需要跟踪尚未完成的设备工作，不能只把同步循环放进后台线程。DeepInfer 的公开离线引擎可用于调度对照，其实例角色与接口也不等于已经提供完整的跨机路由和 K/V 传输系统。
 
 ## 继续阅读源码
 

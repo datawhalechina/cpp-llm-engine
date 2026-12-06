@@ -45,6 +45,7 @@ function(add_chapter10_test target source labels level)
     target_link_libraries(${target} PRIVATE chapter10_serving)
     cpp_llm_prepare_test(${target})
     add_test(NAME ${target} COMMAND ${target})
+    set_tests_properties(${target} PROPERTIES TIMEOUT 60)
     cpp_llm_set_test_labels(${target} ${labels})
     cpp_llm_set_test_contract(
         ${target} OWNER 10 LEVEL ${level} STATUS active)

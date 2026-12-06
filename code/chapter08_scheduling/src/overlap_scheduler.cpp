@@ -15,11 +15,16 @@ SchedulingStateSnapshot capture(
     SchedulingStateSnapshot snapshot;
     snapshot.request_id = scheduled.request_id;
     snapshot.request = scheduled.request;
+    snapshot.executor = scheduled.executor;
+    snapshot.sampler = scheduled.sampler;
     if (scheduled.request != nullptr) {
         snapshot.prefill_tokens = scheduled.request->prefill_offset();
         snapshot.generated_tokens = scheduled.request->generated_size();
         snapshot.token_history_tokens = scheduled.request->token_history_size();
         snapshot.terminal = scheduled.request->terminal();
+        snapshot.prompt = scheduled.request->prompt();
+        snapshot.history = scheduled.request->token_history();
+        snapshot.phase = scheduled.request->phase();
     }
     if (scheduled.executor != nullptr) {
         snapshot.model = scheduled.executor->execution_state();
@@ -28,6 +33,7 @@ SchedulingStateSnapshot capture(
         block_pool->contains(scheduled.request_id);
     if (snapshot.has_block_table) {
         snapshot.block_table_tokens = block_pool->token_count(scheduled.request_id);
+        snapshot.physical_blocks = block_pool->physical_blocks(scheduled.request_id);
     }
     return snapshot;
 }
@@ -39,6 +45,9 @@ bool same_state(
     const SchedulingStateSnapshot actual = capture(scheduled, block_pool);
     return actual.request_id == expected.request_id &&
         actual.request == expected.request &&
+        actual.executor == expected.executor && actual.sampler == expected.sampler &&
+        actual.prompt == expected.prompt && actual.history == expected.history &&
+        actual.phase == expected.phase && actual.physical_blocks == expected.physical_blocks &&
         actual.prefill_tokens == expected.prefill_tokens &&
         actual.generated_tokens == expected.generated_tokens &&
         actual.token_history_tokens == expected.token_history_tokens &&
@@ -63,6 +72,10 @@ PreparedStepBatch OverlapScheduler::prepare(
     std::size_t max_prefill_chunk_tokens,
     const PriorityAgingPolicy* policy) {
     PreparedStepBatch prepared;
+    prepared.owner = identity_;
+    prepared.policy = policy;
+    prepared.block_pool = block_pool;
+    prepared.cache_revision = block_pool == nullptr ? 0 : block_pool->revision();
     prepared.batch_id = next_batch_id_++;
     prepared.plan = StepBatchPlanner{}.build(
         requests, max_batch_tokens, max_requests, max_prefill_chunk_tokens, policy);
@@ -85,7 +98,8 @@ OverlapDispatchResult OverlapScheduler::dispatch(
     chapter07_kv_cache::KvCacheTransaction* block_pool,
     PriorityAgingPolicy* policy) {
     OverlapDispatchResult result;
-    if (prepared.batch_id == 0 || prepared.batch_id <= last_dispatched_batch_id_) {
+    if (prepared.owner != identity_ || prepared.batch_id == 0 ||
+        prepared.batch_id <= last_dispatched_batch_id_) {
         result.status = OverlapDispatchStatus::Stale;
         return result;
     }
@@ -105,6 +119,8 @@ OverlapDispatchResult OverlapScheduler::dispatch(
         return result;
     }
     if (prepared.snapshots.size() != requests.size() ||
+        prepared.policy != policy || prepared.block_pool != block_pool ||
+        (block_pool != nullptr && prepared.cache_revision != block_pool->revision()) ||
         prepared.has_policy != (policy != nullptr) ||
         (policy != nullptr && prepared.policy_version != policy->version())) {
         result.status = OverlapDispatchStatus::Stale;

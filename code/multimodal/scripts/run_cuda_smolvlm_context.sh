@@ -22,6 +22,9 @@ mixed_length_rounds="${MULTIMODAL_CUDA_MIXED_LENGTH_ROUNDS:-0}"
 mixed_capacity="${MULTIMODAL_CUDA_MIXED_CONTEXT_CAPACITY:-shared}"
 alternate_question="${MULTIMODAL_CUDA_SERVICE_ALTERNATE_QUESTION:-}"
 alternate_image="${MULTIMODAL_CUDA_SERVICE_ALTERNATE_IMAGE:-}"
+lifecycle_rounds="${MULTIMODAL_CUDA_LIFECYCLE_ROUNDS:-0}"
+http_stop_token="${MULTIMODAL_CUDA_HTTP_STOP_TOKEN:-}"
+http_refill="${MULTIMODAL_CUDA_HTTP_REFILL:-0}"
 http_options=()
 mixed_options=()
 build_dir="${MULTIMODAL_CUDA_BUILD_DIR:-${TMPDIR:-/tmp}/cpp-llm-multimodal-cuda}"
@@ -78,6 +81,27 @@ if [[ -n "${alternate_image}" ]]; then
         exit 2
     fi
     http_options=(--service-alternate-image "${alternate_image}")
+fi
+if [[ "${lifecycle_rounds}" != 0 ]]; then
+    if [[ ! "${lifecycle_rounds}" =~ ^([2-9]|1[0-6])$ || -z "${alternate_image}" || "${generation_tokens}" -lt 8 ]]; then
+        echo "lifecycle rounds requires 2..16, alternate images and at least eight generation tokens" >&2
+        exit 2
+    fi
+    http_options+=(--lifecycle-rounds "${lifecycle_rounds}")
+fi
+if [[ -n "${http_stop_token}" ]]; then
+    if [[ ! "${http_stop_token}" =~ ^[0-9]+$ || -z "${alternate_image}" || "${generation_tokens}" -lt 8 ]]; then
+        echo "HTTP stop token requires a nonnegative token ID, alternate images and at least eight generation tokens" >&2
+        exit 2
+    fi
+    http_options+=(--http-stop-token "${http_stop_token}")
+fi
+if [[ "${http_refill}" != 0 ]]; then
+    if [[ "${http_refill}" != 1 || -z "${http_stop_token}" ]]; then
+        echo "HTTP refill requires 0/1 and an explicit HTTP stop token" >&2
+        exit 2
+    fi
+    http_options+=(--http-refill)
 fi
 if ! [[ "${validation_runs}" =~ ^([1-9]|1[0-6])$ ]]; then
     echo "validation runs must be between 1 and 16" >&2

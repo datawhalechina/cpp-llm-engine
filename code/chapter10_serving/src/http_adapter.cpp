@@ -145,6 +145,8 @@ HttpResponse admission_error(AdmissionStatus status) {
             return json_response(409, "{\"error\":\"duplicate_request_id\"}");
         case AdmissionStatus::invalid_request:
             return json_response(400, "{\"error\":\"invalid_request\"}");
+        case AdmissionStatus::executor_unavailable:
+            return json_response(503, "{\"error\":\"service_unavailable\"}");
         case AdmissionStatus::accepted:
             break;
     }
@@ -178,31 +180,38 @@ bool HttpAdapter::asynchronous() const { return async_service_ != nullptr; }
 CompletionPrepareStatus HttpAdapter::prepare_completion(
     const HttpRequest& request,
     PreparedCompletionRequest* prepared,
-    std::string* error) const {
+    std::string* error) const try {
     if (prepared == nullptr) {
         if (error != nullptr) *error = "prepared completion output must not be null";
         return CompletionPrepareStatus::invalid_request;
     }
     *prepared = {};
+    const auto validate = [&] {
+        const auto& config = runtime_.config();
+        const std::size_t length = prepared->prompt_positions.size();
+        if (length == 0 || (config.max_context_tokens > 0 &&
+            (length > config.max_context_tokens ||
+             config.max_new_tokens > config.max_context_tokens - length))) {
+            if (error) *error = "prepared completion exceeds context budget";
+            return CompletionPrepareStatus::invalid_request;
+        }
+        if ((preparation_collector_ || completion_preparer_ || executor_factory_) && !prepared->executor) {
+            if (error) *error = "prepared completion has no executor";
+            return CompletionPrepareStatus::executor_unavailable;
+        }
+        return CompletionPrepareStatus::ready;
+    };
     if (preparation_collector_ != nullptr) {
         CompletionPreparationResult result =
             preparation_collector_->prepare(request);
         *prepared = std::move(result.prepared);
         if (error != nullptr) *error = std::move(result.error);
-        return result.status;
+        return result.status == CompletionPrepareStatus::ready ? validate() : result.status;
     }
     if (completion_preparer_) {
         const auto status = completion_preparer_(request, prepared, error);
         if (status != CompletionPrepareStatus::ready) return status;
-        if (prepared->prompt_positions.empty()) {
-            if (error != nullptr) *error = "prepared completion has no prompt positions";
-            return CompletionPrepareStatus::invalid_request;
-        }
-        if (prepared->executor == nullptr) {
-            if (error != nullptr) *error = "prepared completion has no executor";
-            return CompletionPrepareStatus::executor_unavailable;
-        }
-        return CompletionPrepareStatus::ready;
+        return validate();
     }
 
     if (!read_prompt(request.body, prompt_tokenizer_, &prepared->prompt_positions)) {
@@ -217,17 +226,26 @@ CompletionPrepareStatus HttpAdapter::prepare_completion(
         }
     }
     if (error != nullptr) error->clear();
-    return CompletionPrepareStatus::ready;
+    return validate();
+} catch (...) {
+    if (error) *error = "completion preparation threw an exception";
+    return CompletionPrepareStatus::executor_unavailable;
 }
 
 HttpResponse HttpAdapter::handle(const HttpRequest& request) {
     if (request.method == "GET" && request.path == "/health") {
+        if (!(async_service_ ? async_service_->snapshot().healthy : service_.healthy())) {
+            return json_response(503, "{\"status\":\"unavailable\"}");
+        }
         return json_response(200, "{\"status\":\"ok\"}");
     }
     if (request.method == "GET" && request.path == "/metrics") {
         return handle_metrics();
     }
     if (request.method == "POST" && request.path == "/v1/completions") {
+        if (!(async_service_ ? async_service_->snapshot().healthy : service_.healthy())) {
+            return json_response(503, "{\"error\":\"service_unavailable\"}");
+        }
         return handle_completion(request);
     }
     return json_response(404, "{\"error\":\"route_not_found\"}");
@@ -247,6 +265,9 @@ HttpResponse HttpAdapter::handle_completion(const HttpRequest& request) {
     }
     if (prepare_status == CompletionPrepareStatus::executor_unavailable) {
         return json_response(500, "{\"error\":\"model_executor_unavailable\"}");
+    }
+    if (prepare_status == CompletionPrepareStatus::queue_full) {
+        return json_response(429, "{\"error\":\"preparation_queue_full\"}");
     }
     if (async_service_ != nullptr) {
         return handle_async_completion(request, request_id, std::move(prepared));
@@ -291,6 +312,7 @@ HttpResponse HttpAdapter::handle_completion(const HttpRequest& request) {
     const bool timed_out = request_ptr->timed_out();
     service_.release_terminal();
     requests_.erase(request_id);
+    if (!service_.healthy()) return json_response(503, "{\"error\":\"service_unavailable\"}");
     if (cancelled) return json_response(499, "{\"error\":\"client_disconnect\"}");
     if (timed_out) return json_response(408, "{\"error\":\"timeout\"}");
     if (!finished) {
@@ -313,6 +335,9 @@ HttpResponse HttpAdapter::handle_stream(
     if (request.method != "POST" || request.path != "/v1/completions") {
         return json_response(404, "{\"error\":\"route_not_found\"}");
     }
+    if (!(async_service_ ? async_service_->snapshot().healthy : service_.healthy())) {
+        return json_response(503, "{\"error\":\"service_unavailable\"}");
+    }
     std::size_t request_id = 0;
     if (!read_number(request.body, "request_id", &request_id)) {
         return json_response(400, "{\"error\":\"invalid_completion_body\"}");
@@ -326,6 +351,9 @@ HttpResponse HttpAdapter::handle_stream(
     }
     if (prepare_status == CompletionPrepareStatus::executor_unavailable) {
         return json_response(500, "{\"error\":\"model_executor_unavailable\"}");
+    }
+    if (prepare_status == CompletionPrepareStatus::queue_full) {
+        return json_response(429, "{\"error\":\"preparation_queue_full\"}");
     }
     if (async_service_ != nullptr) {
         return handle_async_stream(
@@ -362,7 +390,12 @@ HttpResponse HttpAdapter::handle_stream(
                     std::ostringstream event;
                     event << "data: {\"token\":" << token << ",\"step\":" << step
                           << "}\n\n";
-                    write_result = writer.write_event(event.str());
+                    try {
+                        write_result = writer.write_event(event.str());
+                    } catch (...) {
+                        adapter_exception = true;
+                        throw;
+                    }
                     if (write_result != WriteResult::ok) {
                         service_.cancel(request_id);
                     } else if (request.disconnect_after_tokens > 0 &&
@@ -380,7 +413,7 @@ HttpResponse HttpAdapter::handle_stream(
             }
         }
 
-        if (write_result == WriteResult::ok && writer.client_connected()) {
+        if (!adapter_exception && write_result == WriteResult::ok && writer.client_connected()) {
             const char* finish_event = request_ptr->timed_out()
                 ? "data: {\"finish_reason\":\"timeout\"}\n\n"
                 : request_ptr->cancelled()
@@ -414,6 +447,7 @@ HttpResponse HttpAdapter::handle_stream(
 
     service_.release_terminal();
     requests_.erase(request_id);
+    if (!service_.healthy()) status = 503;
     return {status, "text/event-stream", {}};
 }
 
@@ -426,17 +460,17 @@ HttpResponse HttpAdapter::handle_async_completion(
         std::move(prepared.executor));
     const AdmissionResult admission = handle.wait_admission();
     if (!admission.accepted()) return admission_error(admission.status);
-    if (!request.client_connected) async_service_->cancel(request_id);
+    if (!request.client_connected) async_service_->cancel(handle);
 
     std::size_t cursor = 0;
     AsyncTokenEvent event;
     while (handle.wait_next(&cursor, &event)) {
         if (request.disconnect_after_tokens > 0 &&
             cursor >= request.disconnect_after_tokens) {
-            async_service_->cancel(request_id);
+            async_service_->cancel(handle);
         } else if (request.timeout_after_tokens > 0 &&
                    cursor >= request.timeout_after_tokens) {
-            async_service_->timeout(request_id);
+            async_service_->timeout(handle);
         }
     }
     const AsyncRequestResult result = handle.wait();
@@ -481,11 +515,11 @@ HttpResponse HttpAdapter::handle_async_stream(
     try {
         if (!request.client_connected) {
             write_result = WriteResult::client_closed;
-            async_service_->cancel(request_id);
+            async_service_->cancel(handle);
         } else if (!writer.write_headers({200, "text/event-stream"})) {
             write_result = writer.client_connected()
                 ? WriteResult::backpressure : WriteResult::client_closed;
-            async_service_->cancel(request_id);
+            async_service_->cancel(handle);
         }
 
         std::size_t cursor = 0;
@@ -497,13 +531,13 @@ HttpResponse HttpAdapter::handle_async_stream(
                   << ",\"step\":" << token_event.step << "}\n\n";
             write_result = writer.write_event(event.str());
             if (write_result != WriteResult::ok) {
-                async_service_->cancel(request_id);
+                async_service_->cancel(handle);
             } else if (request.disconnect_after_tokens > 0 &&
                        cursor >= request.disconnect_after_tokens) {
-                async_service_->cancel(request_id);
+                async_service_->cancel(handle);
             } else if (request.timeout_after_tokens > 0 &&
                        cursor >= request.timeout_after_tokens) {
-                async_service_->timeout(request_id);
+                async_service_->timeout(handle);
             }
         }
 
@@ -539,7 +573,7 @@ HttpResponse HttpAdapter::handle_async_stream(
         return {200, "text/event-stream", {}};
     } catch (...) {
         adapter_exception = true;
-        async_service_->cancel(request_id);
+        async_service_->cancel(handle);
         try {
             (void)handle.wait();
             writer.finish();
@@ -569,6 +603,10 @@ HttpResponse HttpAdapter::handle_metrics() const {
          << "serving_cancelled_total " << metrics.cancelled_total << '\n'
          << "serving_timed_out_total " << metrics.timed_out_total << '\n'
          << "serving_failed_total " << metrics.failed_total << '\n'
+         << "serving_rejected_total " << metrics.rejected_total << '\n'
+         << "serving_cleanup_errors_total " << metrics.cleanup_errors_total << '\n'
+         << "serving_submission_rejections_total " << async_snapshot.submission_rejections << '\n'
+         << "serving_queued_submissions " << async_snapshot.queued_submissions << '\n'
          << "serving_released_total " << metrics.released_total << '\n'
          << "serving_generated_tokens_total " << metrics.generated_tokens_total << '\n'
          << "serving_inflight " << waiting + running << '\n'

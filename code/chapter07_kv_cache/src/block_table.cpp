@@ -82,6 +82,7 @@ KvBlockPool::KvBlockPool(std::size_t total_blocks, std::size_t block_size)
         throw std::overflow_error("KV block capacity overflows size_t");
     }
     block_ref_counts_.assign(total_blocks, 0);
+    block_committed_.assign(total_blocks, false);
 }
 
 std::size_t KvBlockPool::total_blocks() const { return block_ref_counts_.size(); }
@@ -126,17 +127,27 @@ bool KvBlockPool::reserve(std::size_t request_id, std::size_t total_tokens) {
     const std::size_t additional_blocks = target_blocks - current_blocks;
     if (additional_blocks > free_blocks()) return false;
 
-    if (table == tables_.end()) {
-        table = tables_.emplace(request_id, BlockTable(block_size_)).first;
-    }
+    // Stage every allocation before changing block ownership.
+    BlockTable staged = table == tables_.end() ? BlockTable(block_size_) : table->second;
+    staged.physical_blocks_.reserve(target_blocks);
     for (std::size_t block = 0, allocated = 0;
          block < block_ref_counts_.size() && allocated < additional_blocks;
          ++block) {
         if (block_ref_counts_[block] != 0) continue;
-        block_ref_counts_[block] = 1;
-        table->second.append_block(block);
+        staged.append_block(block);
         ++allocated;
     }
+    if (table == tables_.end()) {
+        table = tables_.emplace(request_id, std::move(staged)).first;
+    } else {
+        table->second.physical_blocks_.swap(staged.physical_blocks_);
+    }
+    for (std::size_t index = current_blocks; index < target_blocks; ++index) {
+        const auto block = table->second.physical_blocks_[index];
+        block_ref_counts_[block] = 1;
+        block_committed_[block] = false;
+    }
+    ++revision_;
     return true;
 }
 
@@ -146,6 +157,11 @@ bool KvBlockPool::commit_tokens(std::size_t request_id, std::size_t total_tokens
         total_tokens > table->second.capacity_tokens()) {
         return false;
     }
+    for (std::size_t index = table->second.token_count() / block_size_;
+         index < total_tokens / block_size_; ++index) {
+        block_committed_[table->second.physical_blocks_[index]] = true;
+    }
+    ++revision_;
     table->second.set_token_count(total_tokens);
     return true;
 }
@@ -158,10 +174,18 @@ bool KvBlockPool::trim_to_tokens(std::size_t request_id, std::size_t total_token
          total_tokens < table->second.immutable_prefix_tokens())) return false;
 
     const std::size_t target_blocks = required_blocks(total_tokens);
+    if (total_tokens % block_size_ != 0 &&
+        block_ref_counts_[table->second.physical_blocks_[target_blocks - 1]] > 1) {
+        return false;
+    }
+    ++revision_;
     while (table->second.block_count() > target_blocks) {
         release_block(table->second.remove_last_block());
     }
     table->second.set_token_count(total_tokens);
+    if (total_tokens % block_size_ != 0) {
+        block_committed_[table->second.physical_blocks_[target_blocks - 1]] = false;
+    }
     if (target_blocks == 0) tables_.erase(table);
     return true;
 }
@@ -169,6 +193,7 @@ bool KvBlockPool::trim_to_tokens(std::size_t request_id, std::size_t total_token
 bool KvBlockPool::release(std::size_t request_id) {
     auto table = tables_.find(request_id);
     if (table == tables_.end()) return false;
+    ++revision_;
     for (const std::size_t block : table->second.physical_blocks()) release_block(block);
     tables_.erase(table);
     return true;
@@ -182,7 +207,8 @@ bool KvBlockPool::attach_shared_prefix(
         physical_blocks.size() != required_blocks(token_count)) return false;
     std::vector<bool> seen(total_blocks(), false);
     for (const std::size_t block : physical_blocks) {
-        if (block >= total_blocks() || seen[block] || block_ref_counts_[block] == 0 ||
+        if (block >= total_blocks() || seen[block] || !block_committed_[block] ||
+            block_ref_counts_[block] == 0 ||
             block_ref_counts_[block] == std::numeric_limits<std::size_t>::max()) {
             return false;
         }
@@ -190,8 +216,9 @@ bool KvBlockPool::attach_shared_prefix(
     }
     BlockTable table(block_size_);
     table.attach_prefix(physical_blocks, token_count);
-    for (const std::size_t block : physical_blocks) ++block_ref_counts_[block];
     tables_.emplace(request_id, std::move(table));
+    for (const std::size_t block : physical_blocks) ++block_ref_counts_[block];
+    ++revision_;
     return true;
 }
 
@@ -200,12 +227,14 @@ bool KvBlockPool::retain_blocks(
     if (physical_blocks.empty()) return false;
     std::vector<bool> seen(total_blocks(), false);
     for (const std::size_t block : physical_blocks) {
-        if (block >= total_blocks() || seen[block] || block_ref_counts_[block] == 0 ||
+        if (block >= total_blocks() || seen[block] || !block_committed_[block] ||
+            block_ref_counts_[block] == 0 ||
             block_ref_counts_[block] == std::numeric_limits<std::size_t>::max()) {
             return false;
         }
         seen[block] = true;
     }
+    ++revision_;
     for (const std::size_t block : physical_blocks) ++block_ref_counts_[block];
     return true;
 }
@@ -220,6 +249,7 @@ bool KvBlockPool::release_retained_blocks(
         }
         seen[block] = true;
     }
+    ++revision_;
     for (const std::size_t block : physical_blocks) release_block(block);
     return true;
 }
@@ -250,6 +280,7 @@ void KvBlockPool::release_block(std::size_t physical_block) {
         throw std::logic_error("cannot release an unreferenced KV block");
     }
     --block_ref_counts_[physical_block];
+    if (block_ref_counts_[physical_block] == 0) block_committed_[physical_block] = false;
 }
 
 bool release_after_payload_cleanup(

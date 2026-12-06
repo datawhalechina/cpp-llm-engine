@@ -10,9 +10,17 @@
 
 namespace chapter07_kv_cache {
 
+class RadixPrefixCache;
+
 struct PrefixMatch {
     std::size_t token_count = 0;
     std::vector<std::size_t> physical_blocks;
+
+private:
+    friend class RadixPrefixCache;
+    std::shared_ptr<const int> owner_;
+    std::size_t revision_ = 0;
+    std::vector<int> tokens_;
 };
 
 struct RadixPrefixCacheStats {
@@ -41,6 +49,8 @@ public:
         std::size_t token_count) = 0;
     virtual bool retain_prefix_blocks(
         const std::vector<std::size_t>& physical_blocks) = 0;
+    // Failure (including exceptions) preserves ownership. A failed last-owner
+    // cleanup may have changed payload, so the index must stop serving hits.
     virtual bool release_prefix_blocks(
         const std::vector<std::size_t>& physical_blocks) = 0;
 };
@@ -48,7 +58,7 @@ public:
 class RadixPrefixCache final {
 public:
     explicit RadixPrefixCache(PrefixBlockStore* store);
-    ~RadixPrefixCache();
+    ~RadixPrefixCache() noexcept;
 
     RadixPrefixCache(const RadixPrefixCache&) = delete;
     RadixPrefixCache& operator=(const RadixPrefixCache&) = delete;
@@ -62,12 +72,17 @@ public:
         std::size_t request_id,
         const PrefixMatch& match);
     bool evict_until_free(std::size_t required_free_blocks);
-    void clear();
+    // Retry while the store is alive; failure retains the remaining references.
+    bool clear() noexcept;
+    bool healthy() const;
     std::size_t cached_blocks() const;
+    std::size_t node_count() const;
     RadixPrefixCacheStats stats() const;
 
 private:
     struct Node {
+        Node* parent = nullptr;
+        int edge = 0;
         std::unordered_map<int, std::unique_ptr<Node>> children;
         bool has_physical_block = false;
         std::size_t physical_block = 0;
@@ -79,11 +94,16 @@ private:
         Node** candidate,
         std::size_t* oldest_access) const;
     bool evict_one();
-    void release_node(Node* node);
+    void prune_empty(Node* node) noexcept;
+    void discard_nodes() noexcept;
 
     PrefixBlockStore* store_;
     Node root_;
     std::size_t cached_blocks_ = 0;
+    std::size_t node_count_ = 0;
+    std::size_t revision_ = 0;
+    std::shared_ptr<const int> identity_ = std::make_shared<const int>(0);
+    bool cleanup_failed_ = false;
     mutable std::size_t access_clock_ = 0;
     mutable RadixPrefixCacheStats stats_;
 };

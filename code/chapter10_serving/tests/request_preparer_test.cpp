@@ -1,5 +1,7 @@
 // Chapter 10: verify bounded request collection and per-request result delivery.
 #include "chapter10_serving/http_adapter.h"
+#include "chapter06_generation/runtime.h"
+#include "chapter06_generation/sampler.h"
 
 #include "cpp_llm_engine/testing/test.h"
 
@@ -12,6 +14,50 @@
 int main() {
     using namespace chapter10_serving;
     cpp_llm_engine::testing::TestSuite suite("chapter10_request_preparer");
+
+    suite.run("preparation capacity includes the active callback and recovers after completion", [&] {
+        std::mutex mutex;
+        std::condition_variable changed;
+        bool entered = false, open = false;
+        CompletionRequestCollector collector(
+            [&](const std::vector<HttpRequest>& requests, std::vector<CompletionPreparationResult>* results) {
+                std::unique_lock<std::mutex> lock(mutex);
+                entered = true; changed.notify_all();
+                changed.wait(lock, [&] { return open; });
+                results->assign(requests.size(), {CompletionPrepareStatus::invalid_request, {}, {}});
+            }, 1, {}, 1, 4);
+        std::thread first([&] { (void)collector.prepare({"POST", "/v1/completions", "1234"}); });
+        { std::unique_lock<std::mutex> lock(mutex); changed.wait(lock, [&] { return entered; }); }
+        const auto rejected = collector.prepare({"POST", "/v1/completions", "x"});
+        CPP_LLM_CHECK(suite, rejected.status == CompletionPrepareStatus::queue_full);
+        CPP_LLM_CHECK_EQ(suite, collector.stats().inflight_requests, 1U);
+        { const std::lock_guard<std::mutex> lock(mutex); open = true; }
+        changed.notify_all(); first.join();
+        CPP_LLM_CHECK_EQ(suite, collector.stats().inflight_body_bytes, 0U);
+        CPP_LLM_CHECK(suite, collector.prepare({"POST", "/v1/completions", "12345"}).status == CompletionPrepareStatus::queue_full);
+        CPP_LLM_CHECK(suite, collector.prepare({"POST", "/v1/completions", "ok"}).status == CompletionPrepareStatus::invalid_request);
+        CPP_LLM_CHECK_EQ(suite, collector.stats().rejected_requests, 2U);
+    });
+
+    suite.run("HTTP validates every ready result and maps preparation saturation to 429", [&] {
+        chapter06_generation::GenerationConfig config; config.max_new_tokens = 1;
+        chapter06_generation::Runtime runtime(config);
+        chapter06_generation::GreedySampler sampler;
+        ServiceCore service(2, 2);
+        for (int mode = 0; mode < 4; ++mode) {
+            CompletionRequestCollector collector(
+                [mode](const std::vector<HttpRequest>& requests, std::vector<CompletionPreparationResult>* results) {
+                    results->assign(requests.size(), {
+                        mode == 2 ? CompletionPrepareStatus::queue_full : CompletionPrepareStatus::ready,
+                        {mode == 1 ? chapter06_generation::TokenSequence{} : chapter06_generation::TokenSequence{1}, {}}, {}});
+                    if (mode == 3) throw std::runtime_error("preparation error");
+                }, 1, {});
+            HttpAdapter adapter(service, runtime, sampler, {}, {}, {}, nullptr, &collector);
+            const auto response = adapter.handle({"POST", "/v1/completions", "{\"request_id\":1}"});
+            CPP_LLM_CHECK_EQ(suite, response.status_code, mode == 1 ? 400 : mode == 2 ? 429 : 500);
+            CPP_LLM_CHECK_EQ(suite, service.inflight_size(), 0U);
+        }
+    });
 
     suite.run("two concurrent preparations share one batch callback", [&] {
         CompletionRequestCollector collector(

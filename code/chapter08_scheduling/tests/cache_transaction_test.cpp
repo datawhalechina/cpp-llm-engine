@@ -13,10 +13,94 @@
 #include "support/test_executors.h"
 
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace {
+
+class ThrowingExecutor final : public chapter06_generation::RequestModelExecutor {
+public:
+    bool prefill(const chapter06_generation::TokenSequence&,
+                 chapter06_generation::Logits*, std::string*) override {
+        throw std::runtime_error("injected executor exception");
+    }
+    bool decode(chapter06_generation::TokenId,
+                chapter06_generation::Logits*, std::string*) override {
+        throw std::runtime_error("injected decode exception");
+    }
+};
+
+class ThrowingSampler final : public chapter06_generation::Sampler {
+public:
+    chapter06_generation::TokenId sample(const std::vector<float>&) const override {
+        throw std::runtime_error("injected sampler exception");
+    }
+};
+
+class AdvancingRunner final : public chapter06_generation::ExecutorBatchRunner {
+public:
+    bool supports_prefill_batch() const override { return true; }
+    bool prefill_batch(
+        const std::vector<std::shared_ptr<chapter06_generation::RequestModelExecutor>>& executors,
+        const std::vector<chapter06_generation::TokenSequence>& prompts,
+        const std::vector<std::size_t>&,
+        std::vector<chapter06_generation::Logits>* logits, std::string* error) const override {
+        if (throws) throw std::runtime_error("injected runner exception");
+        logits->resize(executors.size());
+        for (std::size_t i = 0; i < executors.size(); ++i) {
+            if (!executors[i]->prefill(prompts[i], &(*logits)[i], error)) return false;
+        }
+        return true;
+    }
+    bool decode_batch(
+        const std::vector<std::shared_ptr<chapter06_generation::RequestModelExecutor>>& executors,
+        const chapter06_generation::TokenSequence& tokens,
+        const std::vector<std::size_t>&, const std::vector<std::size_t>&,
+        std::vector<chapter06_generation::Logits>* logits, std::string* error) const override {
+        if (throws) throw std::runtime_error("injected runner exception");
+        logits->resize(executors.size());
+        for (std::size_t i = 0; i < executors.size(); ++i) {
+            if (!executors[i]->decode(tokens[i], &(*logits)[i], error)) return false;
+        }
+        return true;
+    }
+    bool throws = false;
+};
+
+class FailingPool final : public chapter07_kv_cache::KvCacheTransaction {
+public:
+    std::size_t revision() const override { return pool.revision(); }
+    std::size_t total_blocks() const override { return pool.total_blocks(); }
+    std::size_t free_blocks() const override { return pool.free_blocks(); }
+    std::size_t used_blocks() const override { return pool.used_blocks(); }
+    std::size_t block_size() const override { return pool.block_size(); }
+    bool contains(std::size_t id) const override { return pool.contains(id); }
+    std::size_t block_count(std::size_t id) const override { return pool.block_count(id); }
+    std::size_t token_count(std::size_t id) const override { return pool.token_count(id); }
+    std::size_t capacity_tokens(std::size_t id) const override { return pool.capacity_tokens(id); }
+    std::vector<std::size_t> physical_blocks(std::size_t id) const override {
+        return pool.physical_blocks(id);
+    }
+    bool reserve(std::size_t id, std::size_t tokens) override { return pool.reserve(id, tokens); }
+    bool commit_tokens(std::size_t id, std::size_t tokens) override {
+        return ++commit_calls != fail_commit && pool.commit_tokens(id, tokens);
+    }
+    bool trim_to_tokens(std::size_t id, std::size_t tokens) override {
+        return !fail_trim && pool.trim_to_tokens(id, tokens);
+    }
+    bool release(std::size_t id) override { return pool.release(id); }
+    chapter07_kv_cache::BlockLocation locate(std::size_t id, std::size_t token) const override {
+        return pool.locate(id, token);
+    }
+    chapter07_kv_cache::BlockLocation locate_reserved(std::size_t id, std::size_t token) const override {
+        return pool.locate_reserved(id, token);
+    }
+    chapter07_kv_cache::KvBlockPool pool{8, 1};
+    std::size_t commit_calls = 0;
+    std::size_t fail_commit = 0;
+    bool fail_trim = false;
+};
 
 class PartialPagedWriteFailure final
     : public chapter06_generation::ExecutorBatchRunner {
@@ -265,6 +349,159 @@ int main() {
         std::string error;
         CPP_LLM_CHECK(suite, !cache.commit_tokens(71, 1, &error));
         CPP_LLM_CHECK(suite, error.find("every layer") != std::string::npos);
+    });
+
+    suite.run("prefill rejects duplicate IDs and executor aliases before reservation", [&] {
+        for (bool alias : {false, true}) {
+            Runtime runtime;
+            GreedySampler sampler;
+            Request a({1}), b({2});
+            auto first = std::make_shared<testing::FixedTokenExecutor>(5);
+            auto second = alias ? first : std::make_shared<testing::FixedTokenExecutor>(6);
+            chapter07_kv_cache::KvBlockPool pool(4, 1);
+            const auto stats = ContinuousBatchScheduler{}.run_step(
+                runtime, {{1, &a, &sampler, first}, {alias ? 2U : 1U, &b, &sampler, second}},
+                2, 0, {}, &pool);
+            CPP_LLM_CHECK(suite, a.failed() && b.failed());
+            CPP_LLM_CHECK_EQ(suite, stats.generated_tokens, 0U);
+            CPP_LLM_CHECK_EQ(suite, first->prefill_calls, 0U);
+            CPP_LLM_CHECK_EQ(suite, pool.free_blocks(), 4U);
+        }
+    });
+
+    suite.run("malformed public plans are rejected without indexing or execution", [&] {
+        for (int mutation = 0; mutation < 4; ++mutation) {
+            Runtime runtime;
+            GreedySampler sampler;
+            Request request({1});
+            auto executor = std::make_shared<testing::FixedTokenExecutor>(5);
+            const std::vector<ScheduledRequest> requests{{1, &request, &sampler, executor}};
+            auto plan = StepBatchPlanner{}.build(requests, 1);
+            if (mutation == 0) plan.candidates[0].scheduled_index = 99;
+            if (mutation == 1) plan.candidates[0].request_id = 99;
+            if (mutation == 2) plan.candidates[0].request = nullptr;
+            if (mutation == 3) plan.scheduled_tokens = 0;
+            const auto stats = ContinuousBatchScheduler{}.execute_plan(runtime, requests, plan);
+            CPP_LLM_CHECK(suite, request.failed());
+            CPP_LLM_CHECK_EQ(suite, stats.generated_tokens, 0U);
+            CPP_LLM_CHECK_EQ(suite, executor->prefill_calls, 0U);
+        }
+    });
+
+    suite.run("executor exceptions restore reservations and terminate the request", [&] {
+        Runtime runtime;
+        GreedySampler sampler;
+        Request request({1, 2});
+        FailingPool pool;
+        const auto stats = ContinuousBatchScheduler{}.run_step(runtime,
+            {{1, &request, &sampler, std::make_shared<ThrowingExecutor>()}}, 2, 0, {}, &pool);
+        CPP_LLM_CHECK(suite, request.failed());
+        CPP_LLM_CHECK_EQ(suite, stats.generated_tokens, 0U);
+        CPP_LLM_CHECK_EQ(suite, pool.free_blocks(), 8U);
+        CPP_LLM_CHECK_EQ(suite, request.prefill_offset(), 0U);
+    });
+
+    suite.run("batch failures publish neither partial Requests nor token events", [&] {
+        for (bool prefill : {false, true}) {
+            for (int fault = 0; fault < 4; ++fault) {
+                GenerationConfig config;
+                config.max_new_tokens = 3;
+                Runtime runtime(config);
+                GreedySampler sampler;
+                ThrowingSampler throwing_sampler;
+                Request a({1}), b({2});
+                auto first = std::make_shared<testing::FixedTokenExecutor>(5);
+                auto second = std::make_shared<testing::FixedTokenExecutor>(6);
+                FailingPool pool;
+                if (!prefill) {
+                    runtime.prefill_chunk(a, sampler, *first, 1);
+                    runtime.prefill_chunk(b, sampler, *second, 1);
+                    for (std::size_t id : {1U, 2U}) {
+                        CPP_LLM_REQUIRE(suite, pool.pool.reserve(id, 1));
+                        CPP_LLM_REQUIRE(suite, pool.pool.commit_tokens(id, 1));
+                    }
+                }
+                AdvancingRunner runner;
+                runner.throws = fault == 1 || fault == 3;
+                pool.fail_commit = fault == 2 ? 2 : 0;
+                pool.fail_trim = fault == 3;
+                std::size_t events = 0;
+                const auto stats = ContinuousBatchScheduler{}.run_step(runtime,
+                    {{1, &a, &sampler, first},
+                     {2, &b, fault == 0 ? static_cast<const Sampler*>(&throwing_sampler) : &sampler, second}},
+                    2, 0, [&](std::size_t, TokenId, std::size_t) { ++events; },
+                    &pool, 0, nullptr, &runner);
+                CPP_LLM_CHECK(suite, a.failed() && b.failed());
+                CPP_LLM_CHECK_EQ(suite, stats.generated_tokens, 0U);
+                CPP_LLM_CHECK_EQ(suite, events, 0U);
+                CPP_LLM_CHECK_EQ(suite, a.generated_size(), prefill ? 0U : 1U);
+                CPP_LLM_CHECK_EQ(suite, b.generated_size(), prefill ? 0U : 1U);
+                if (fault == 3) {
+                    CPP_LLM_CHECK(suite, a.failure_reason().find("KV rollback failed") != std::string::npos);
+                } else {
+                    CPP_LLM_CHECK_EQ(suite, pool.token_count(1), prefill ? 0U : 1U);
+                    CPP_LLM_CHECK_EQ(suite, pool.token_count(2), prefill ? 0U : 1U);
+                    CPP_LLM_CHECK_EQ(suite, pool.free_blocks(), prefill ? 8U : 6U);
+                }
+                const auto retry = ContinuousBatchScheduler{}.run_step(runtime,
+                    {{1, &a, &sampler, first}, {2, &b, &sampler, second}}, 2);
+                CPP_LLM_CHECK_EQ(suite, retry.scheduled_requests, 0U);
+            }
+        }
+    });
+
+    suite.run("callback failure occurs after the entire group commits", [&] {
+        GenerationConfig config;
+        config.max_new_tokens = 3;
+        Runtime runtime(config);
+        GreedySampler sampler;
+        Request a({1}), b({2});
+        auto first = std::make_shared<testing::FixedTokenExecutor>(5);
+        auto second = std::make_shared<testing::FixedTokenExecutor>(6);
+        FailingPool pool;
+        AdvancingRunner runner;
+        std::size_t events = 0;
+        const auto stats = ContinuousBatchScheduler{}.run_step(runtime,
+            {{1, &a, &sampler, first}, {2, &b, &sampler, second}}, 2, 0,
+            [&](std::size_t id, TokenId, std::size_t) {
+                ++events;
+                CPP_LLM_CHECK_EQ(suite, a.generated_size(), 1U);
+                CPP_LLM_CHECK_EQ(suite, b.generated_size(), 1U);
+                CPP_LLM_CHECK_EQ(suite, pool.token_count(2), 1U);
+                if (id == 1) throw std::runtime_error("broken consumer");
+            }, &pool, 0, nullptr, &runner);
+        CPP_LLM_CHECK(suite, a.failed() && !b.terminal());
+        CPP_LLM_CHECK_EQ(suite, events, 2U);
+        CPP_LLM_CHECK_EQ(suite, stats.generated_tokens, 2U);
+    });
+
+    suite.run("callbacks can cancel a later scalar candidate without executing it", [&] {
+        Runtime runtime;
+        GreedySampler sampler;
+        Request a({1}), b({2});
+        auto first = std::make_shared<testing::FixedTokenExecutor>(5);
+        auto second = std::make_shared<testing::FixedTokenExecutor>(6);
+        const auto stats = ContinuousBatchScheduler{}.run_step(runtime,
+            {{1, &a, &sampler, first}, {2, &b, &sampler, second}}, 2, 0,
+            [&](std::size_t id, TokenId, std::size_t) { if (id == 1) b.cancel(); });
+        CPP_LLM_CHECK(suite, b.cancelled());
+        CPP_LLM_CHECK_EQ(suite, second->prefill_calls, 0U);
+        CPP_LLM_CHECK_EQ(suite, stats.generated_tokens, 1U);
+    });
+
+    suite.run("duplicate Request pointers also reject a Prefill Runner group", [&] {
+        Runtime runtime;
+        GreedySampler sampler;
+        Request request({1});
+        auto first = std::make_shared<testing::FixedTokenExecutor>(5);
+        auto second = std::make_shared<testing::FixedTokenExecutor>(6);
+        AdvancingRunner runner;
+        const auto stats = ContinuousBatchScheduler{}.run_step(runtime,
+            {{1, &request, &sampler, first}, {2, &request, &sampler, second}},
+            2, 0, {}, nullptr, 0, nullptr, &runner);
+        CPP_LLM_CHECK(suite, request.failed());
+        CPP_LLM_CHECK_EQ(suite, first->prefill_calls + second->prefill_calls, 0U);
+        CPP_LLM_CHECK_EQ(suite, stats.generated_tokens, 0U);
     });
 
     return suite.finish();

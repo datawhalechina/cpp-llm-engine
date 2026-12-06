@@ -11,7 +11,9 @@
 
 #include <cstddef>
 #include <chrono>
+#include <condition_variable>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <stdexcept>
 #include <thread>
@@ -41,6 +43,33 @@ private:
     int mode_;
 };
 
+struct PrefillGate {
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool entered = false;
+    bool open = false;
+};
+
+class BlockingPrefillExecutor final : public chapter06_generation::RequestModelExecutor {
+public:
+    explicit BlockingPrefillExecutor(std::shared_ptr<PrefillGate> gate) : gate_(std::move(gate)) {}
+    bool prefill(const chapter06_generation::TokenSequence&,
+                 chapter06_generation::Logits* logits, std::string* error) override {
+        std::unique_lock<std::mutex> lock(gate_->mutex);
+        gate_->entered = true;
+        gate_->changed.notify_all();
+        if (!gate_->changed.wait_for(lock, std::chrono::seconds(30), [&] { return gate_->open; })) {
+            if (error) *error = "test prefill gate timed out";
+            return false;
+        }
+        *logits = {1.0F, 0.0F};
+        return true;
+    }
+    bool decode(chapter06_generation::TokenId, chapter06_generation::Logits*, std::string*) override { return false; }
+private:
+    std::shared_ptr<PrefillGate> gate_;
+};
+
 class RecordingWriter final : public chapter10_serving::ResponseWriter {
 public:
     bool write_headers(const chapter10_serving::ResponseHead&) override {
@@ -59,12 +88,194 @@ public:
     bool finished = false;
 };
 
+class LifecycleRunner final : public chapter06_generation::ExecutorBatchRunner {
+public:
+    int failure = 0;
+    mutable std::size_t releases = 0;
+    bool bind_request(const std::shared_ptr<chapter06_generation::RequestModelExecutor>&,
+                      std::size_t, std::string*) const override {
+        if (failure == 1) throw std::runtime_error("binding failure");
+        return true;
+    }
+    std::size_t estimate_cached_prefix(const chapter06_generation::Request&) const override {
+        if (failure == 2) throw std::runtime_error("estimate failure");
+        return 0;
+    }
+    bool adopt_cached_prefix(const std::shared_ptr<chapter06_generation::RequestModelExecutor>&,
+                             std::size_t, chapter06_generation::Request&, std::string*) const override {
+        if (failure == 5) return false;
+        return true;
+    }
+    void publish_cached_prefix(std::size_t, const chapter06_generation::Request&) const override {
+        if (failure == 3) throw std::runtime_error("publication failure");
+    }
+    void release_request(std::size_t) const override {
+        ++releases;
+        if (failure == 4) throw std::runtime_error("release failure");
+    }
+    bool decode_batch(const std::vector<std::shared_ptr<chapter06_generation::RequestModelExecutor>>&,
+                      const chapter06_generation::TokenSequence&, const std::vector<std::size_t>&,
+                      const std::vector<std::size_t>&, std::vector<chapter06_generation::Logits>*,
+                      std::string*) const override { return false; }
+};
+
 }  // namespace
 
 int main() {
     using namespace chapter06_generation;
     using namespace chapter10_serving;
     cpp_llm_engine::testing::TestSuite suite("chapter10_async_service");
+
+    suite.run("invalid generation and submission budgets are rejected before starting a worker", [&] {
+        GenerationConfig config; config.max_new_tokens = 0;
+        Runtime runtime(config); GreedySampler sampler; ServiceCore service(2, 2);
+        bool rejected = false;
+        try { AsyncServiceLoop loop(service, runtime, sampler); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        CPP_LLM_CHECK(suite, rejected);
+        config.max_new_tokens = 1;
+        Runtime ready(config);
+        rejected = false;
+        try { AsyncServiceLoop loop(service, ready, sampler, 8, 0, {}, {0, 2}); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        CPP_LLM_CHECK(suite, rejected);
+    });
+
+    suite.run("lifecycle exceptions stay inside the service and release is attempted once", [&] {
+        for (int mode = 1; mode <= 5; ++mode) {
+            GenerationConfig config; config.max_new_tokens = 1;
+            Transformer transformer(2, Embedding(32), PositionEncoding(16));
+            Runtime runtime(config, transformer); GreedySampler sampler;
+            LifecycleRunner runner; runner.failure = mode;
+            ServiceCore service(2, 2, {}, {}, {}, &runner);
+            AsyncServiceLoop loop(service, runtime, sampler, 8);
+            // Mode 1 succeeds at prefill and only fails if a decode is attempted.
+            const auto result = loop.submit(500, {1, 2}, std::make_shared<FailingExecutor>(1)).wait();
+            CPP_LLM_CHECK_EQ(suite, runner.releases, 1U);
+            if (mode <= 2) {
+                CPP_LLM_CHECK(suite, result.admission == AdmissionStatus::executor_unavailable);
+                CPP_LLM_CHECK_EQ(suite, loop.snapshot().metrics.accepted_total, 0U);
+            } else if (mode == 4) {
+                CPP_LLM_CHECK(suite, result.status == AsyncCompletionStatus::failed);
+                CPP_LLM_CHECK(suite, !service.healthy());
+                HttpAdapter adapter(service, runtime, sampler, {}, {}, {}, &loop);
+                CPP_LLM_CHECK_EQ(suite, adapter.handle({"GET", "/health", {}}).status_code, 503);
+                CPP_LLM_CHECK(suite, loop.submit(501, {1}).wait().admission == AdmissionStatus::executor_unavailable);
+            } else if (mode == 5) {
+                CPP_LLM_CHECK(suite, result.status == AsyncCompletionStatus::failed);
+            } else {
+                CPP_LLM_CHECK(suite, result.status == AsyncCompletionStatus::completed);
+                CPP_LLM_CHECK_EQ(suite, loop.snapshot().metrics.cleanup_errors_total, 1U);
+            }
+        }
+    });
+
+    suite.run("oversized unchunked prefill fails instead of busy looping", [&] {
+        GenerationConfig config; config.max_new_tokens = 1;
+        Runtime runtime(config); GreedySampler sampler; ServiceCore service(2, 2);
+        AsyncServiceLoop loop(service, runtime, sampler, 8);
+        const auto result = loop.submit(1, TokenSequence(9, 1), std::make_shared<FailingExecutor>(1)).wait();
+        CPP_LLM_CHECK(suite, result.status == AsyncCompletionStatus::failed);
+        CPP_LLM_CHECK_EQ(suite, loop.snapshot().metrics.failed_total, 1U);
+    });
+
+    suite.run("a cancelled running request frees a slot without failing its waiting successor", [&] {
+        GenerationConfig config; config.max_new_tokens = 2;
+        Transformer transformer(2, Embedding(32), PositionEncoding(16));
+        Runtime runtime(config, transformer); GreedySampler sampler; ServiceCore service(2, 1);
+        AsyncServiceLoop loop(service, runtime, sampler, 8);
+        const auto gate = std::make_shared<PrefillGate>();
+        auto first = loop.submit(1, {1, 2}, std::make_shared<BlockingPrefillExecutor>(gate));
+        { std::unique_lock<std::mutex> lock(gate->mutex); gate->changed.wait(lock, [&] { return gate->entered; }); }
+        const auto second = loop.submit(2, {1, 2});
+        loop.cancel(first);
+        { const std::lock_guard<std::mutex> lock(gate->mutex); gate->open = true; }
+        gate->changed.notify_all();
+        CPP_LLM_CHECK(suite, first.wait().status == AsyncCompletionStatus::cancelled);
+        CPP_LLM_CHECK(suite, second.wait().status == AsyncCompletionStatus::completed);
+        CPP_LLM_CHECK_EQ(suite, loop.snapshot().metrics.failed_total, 0U);
+    });
+
+    suite.run("late controls cannot cancel a replacement request with the same ID", [&] {
+        for (bool use_timeout : {false, true}) {
+            GenerationConfig config; config.max_new_tokens = 1;
+            Runtime runtime(config); GreedySampler sampler; ServiceCore service(2, 2);
+            AsyncServiceLoop loop(service, runtime, sampler, 8);
+            const auto gate = std::make_shared<PrefillGate>();
+            auto first = loop.submit(7, {1, 2}, std::make_shared<BlockingPrefillExecutor>(gate));
+            {
+                std::unique_lock<std::mutex> lock(gate->mutex);
+                gate->changed.wait(lock, [&] { return gate->entered; });
+            }
+            if (use_timeout) loop.timeout(7); else loop.cancel(7);
+            auto second = loop.submit(7, {1, 2}, std::make_shared<FailingExecutor>(1));
+            { const std::lock_guard<std::mutex> lock(gate->mutex); gate->open = true; }
+            gate->changed.notify_all();
+            CPP_LLM_CHECK(suite, first.wait().status == AsyncCompletionStatus::completed);
+            loop.cancel(first);
+            CPP_LLM_CHECK(suite, second.wait().status == AsyncCompletionStatus::completed);
+        }
+    });
+
+    suite.run("submission count and token capacity reject without allocating another executor slot", [&] {
+        GenerationConfig config; config.max_new_tokens = 1;
+        Runtime runtime(config); GreedySampler sampler; ServiceCore service(4, 4);
+        AsyncServiceLoop loop(service, runtime, sampler, 8, 0, {}, {1, 2});
+        auto gate = std::make_shared<PrefillGate>();
+        const auto first = loop.submit(1, {1}, std::make_shared<BlockingPrefillExecutor>(gate));
+        { std::unique_lock<std::mutex> lock(gate->mutex); gate->changed.wait(lock, [&] { return gate->entered; }); }
+        const auto too_many_tokens = loop.submit(2, {1, 2, 3}).wait();
+        const auto queued = loop.submit(3, {1, 2}, std::make_shared<FailingExecutor>(1));
+        const auto full = loop.submit(4, {1}).wait();
+        CPP_LLM_CHECK(suite, too_many_tokens.admission == AdmissionStatus::queue_full);
+        CPP_LLM_CHECK(suite, full.admission == AdmissionStatus::queue_full);
+        CPP_LLM_CHECK_EQ(suite, loop.snapshot().submission_rejections, 2U);
+        { const std::lock_guard<std::mutex> lock(gate->mutex); gate->open = true; }
+        gate->changed.notify_all();
+        CPP_LLM_CHECK(suite, first.wait().status == AsyncCompletionStatus::completed);
+        CPP_LLM_CHECK(suite, queued.wait().status == AsyncCompletionStatus::completed);
+    });
+
+    suite.run("runtime rejections are included in the accepted terminal ledger", [&] {
+        GenerationConfig config; config.max_new_tokens = 1; config.max_context_tokens = 2;
+        Transformer transformer(2, Embedding(32), PositionEncoding(16));
+        Runtime runtime(config, transformer); GreedySampler sampler; ServiceCore service(2, 2);
+        Request request({1, 2});
+        CPP_LLM_CHECK(suite, service.admit(1, request, sampler).accepted());
+        service.dispatch_step(runtime, 8);
+        service.release_terminal();
+        CPP_LLM_CHECK_EQ(suite, service.metrics().rejected_total, 1U);
+        CPP_LLM_CHECK_EQ(suite, service.metrics().released_total, 1U);
+    });
+
+    suite.run("snapshot separates queued submissions from admitted requests", [&] {
+        GenerationConfig config;
+        config.max_new_tokens = 1;
+        Transformer transformer(2, Embedding(32), PositionEncoding(16));
+        Runtime runtime(config, transformer);
+        GreedySampler sampler;
+        ServiceCore service(2, 2);
+        AsyncServiceLoop loop(service, runtime, sampler, 8);
+        const auto gate = std::make_shared<PrefillGate>();
+        const auto first = loop.submit(501, {1, 2}, std::make_shared<BlockingPrefillExecutor>(gate));
+        bool entered = false;
+        {
+            std::unique_lock<std::mutex> lock(gate->mutex);
+            entered = gate->changed.wait_for(lock, std::chrono::seconds(30), [&] { return gate->entered; });
+        }
+        const auto second = loop.submit(502, {1, 2});
+        const auto queued = loop.snapshot().queued_submissions;
+        { const std::lock_guard<std::mutex> lock(gate->mutex); gate->open = true; }
+        gate->changed.notify_all();
+        CPP_LLM_CHECK(suite, entered);
+        CPP_LLM_CHECK_EQ(suite, queued, 1U);
+        CPP_LLM_CHECK(suite, first.wait().status == AsyncCompletionStatus::completed);
+        CPP_LLM_CHECK(suite, second.wait().status == AsyncCompletionStatus::completed);
+        const auto drained = loop.snapshot();
+        CPP_LLM_CHECK_EQ(suite, drained.queued_submissions, 0U);
+        CPP_LLM_CHECK_EQ(suite, drained.metrics.accepted_total, 2U);
+        CPP_LLM_CHECK_EQ(suite, drained.metrics.released_total, 2U);
+    });
 
     suite.run("failure diagnostics survive release without poisoning the next request", [&] {
         GenerationConfig config;
@@ -83,7 +294,7 @@ int main() {
             CPP_LLM_CHECK(suite, result.status == AsyncCompletionStatus::failed);
             const std::string expected = mode == 0 ? "injected prefill failure"
                 : mode == 1 ? "injected decode failure"
-                : "asynchronous service dispatch threw an exception";
+                : "injected dispatch failure";
             CPP_LLM_CHECK_EQ(suite, result.error, expected);
             CPP_LLM_CHECK_EQ(suite, result.generated.size(), mode == 1 ? 1U : 0U);
             const auto snapshot = loop.snapshot();

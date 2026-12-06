@@ -39,6 +39,7 @@ enum class CompletionPrepareStatus {
     ready,
     invalid_request,
     executor_unavailable,
+    queue_full,
 };
 
 using CompletionRequestPreparer = std::function<CompletionPrepareStatus(
@@ -58,6 +59,9 @@ struct CompletionCollectorStats {
     std::size_t batch_calls = 0;
     std::size_t prepared_requests = 0;
     std::size_t max_batch_size = 0;
+    std::size_t rejected_requests = 0;
+    std::size_t inflight_requests = 0;
+    std::size_t inflight_body_bytes = 0;
 };
 
 class CompletionRequestCollector final {
@@ -66,7 +70,9 @@ public:
         CompletionBatchPreparer preparer,
         std::size_t max_batch_size,
         std::chrono::microseconds collect_window =
-            std::chrono::microseconds(1000));
+            std::chrono::microseconds(1000),
+        std::size_t max_inflight_requests = 64,
+        std::size_t max_inflight_body_bytes = 64 * 1024 * 1024);
     ~CompletionRequestCollector();
 
     CompletionRequestCollector(const CompletionRequestCollector&) = delete;

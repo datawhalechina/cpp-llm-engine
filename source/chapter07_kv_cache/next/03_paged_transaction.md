@@ -13,14 +13,16 @@
 | `reserve` | 增加容量 | 保持初始值 | `false` |
 | `write_token` | 不变 | 写入指定层和槽位 | 对应位置为 `true` |
 | `commit_tokens` | 增加有效词元数 | 不变 | 保留 |
-| `trim_to_tokens` | 裁剪映射和容量 | 清除被裁剪数据 | 清除被裁剪标记 |
-| `release` | 删除请求页表 | 归还前清零 | 归还前清零 |
+| `trim_to_tokens` | 裁剪映射和容量 | 清理独占后缀，保留共享块 | 清除独占后缀标记 |
+| `release` | 删除请求页表并释放其引用 | 清理引用归零的块 | 清理引用归零的块 |
 
 ## 为什么要先预留、后提交
 
 正常顺序是 `reserve -> write every layer -> commit`。执行失败时，调用者使用执行前记录的词元数调用 `trim_to_tokens(previous_count)`；请求结束或取消时调用 `release`。
 
-`commit_tokens` 逐层检查写入标记，任一层缺失都拒绝提交。提交后的词元也不能原地覆盖，否则不同层或并发读取可能看到不一致历史。`trim_to_tokens` 与 `release` 都在物理块失去所有权前清理数据和标记，防止下一个请求读到旧载荷。
+`commit_tokens` 逐层检查写入标记，任一层缺失都拒绝提交。提交后的词元不能原地覆盖，共享块也保持只读。CPU 数据面在串行 `trim_to_tokens` / `release` 调用中更新映射并清理不再使用的独占数据；共享块只减少引用，仍被其他请求或前缀索引引用的内容保留。
+
+读取分两种可见范围：`key_data` / `value_data` 读取已提交历史；事务内部的 `key_data_reserved` / `value_data_reserved` 允许读取当前层已经写入、但整步尚未提交的位置。Decoder 的当前 Query 正需要读取刚写入的 K/V，因此“所有层完成后提交”不等于“提交前 Attention 一律不能读”。预留但未写入的位置仍被拒绝。
 
 CUDA 清块是异步操作，提交清零命令不等于设备已经完成。`release_after_payload_cleanup()` 先清理所有最后引用块，再等待设备同步，最后才删除请求页表。清块或同步失败时，请求继续持有原物理块；调用者可以重试。由于失败前可能已有部分块完成清零，清块回调必须满足幂等性。
 
@@ -38,6 +40,8 @@ Chapter08 只依赖 `KvCacheTransaction`，不能直接修改页表。这样纯�
 | RoPE key | `[layer, block, slot, rope_dimension]` | 保存位置相关的共享 key 分量 |
 
 两种分页数据面只在槽位内容上不同。它们都把地址管理委托给 `KvBlockPool`，都要求每层写完后才能提交，也都在裁剪或释放后清除写入标记。这样 Chapter08 可以通过同一个 `KvCacheTransaction` 管理容量，而 Chapter04 的 GQA 或 MLA backend 分别解释物理块中的数值。
+
+Chapter08 先在 Request 副本上完成采样，全部缓存提交成功后再发布请求进度。若模型已经推进，后续采样或提交又失败，则请求终止并释放 Context；裁剪外部页表本身不代表模型已恢复到可以重试的状态。
 
 | 状态 | 推进时机 |
 | --- | --- |

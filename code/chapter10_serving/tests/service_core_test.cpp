@@ -412,9 +412,12 @@ int main() {
         const auto step = service.dispatch_step(runtime, 2);
         CPP_LLM_CHECK_EQ(suite, step.scheduled_requests, 0U);
         CPP_LLM_CHECK(suite, request.failed());
+        CPP_LLM_CHECK_EQ(suite, runner.release_calls, 0U);
+        CPP_LLM_CHECK_EQ(suite, service.release_terminal(), 1U);
         CPP_LLM_CHECK_EQ(suite, runner.release_calls, 1U);
         CPP_LLM_CHECK_EQ(suite, runner.released_request_id, 60U);
-        CPP_LLM_CHECK_EQ(suite, service.release_terminal(), 1U);
+        CPP_LLM_CHECK_EQ(suite, service.release_terminal(), 0U);
+        CPP_LLM_CHECK_EQ(suite, runner.release_calls, 1U);
         CPP_LLM_CHECK_EQ(suite, service.metrics().failed_total, 1U);
     });
 

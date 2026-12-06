@@ -21,11 +21,18 @@ StepBatchPlanner ── PriorityAgingPolicy
 ContinuousBatchScheduler
        ├── KvCacheTransaction：reserve / commit / trim
        ├── ExecutorBatchInput：token / position / request ID / K/V slot
-       ├── ExecutorBatchRunner：真实 Decode batch
-       └── Runtime：提交 logits、采样并更新 Request
+       ├── ExecutorBatchRunner：Prefill / Decode 分组执行
+       ├── Runtime：在 Request 副本上采样和更新进度
+       └── StepTransaction：提交全部页表，再发布请求结果
 ```
 
-Planner 不修改请求和缓存；同优先级、同等待时间的 Prefill 请求优先选择 `cached_prefix_tokens` 更长者。waiting 阶段的数值是 CPU/CUDA Factory 给出的无副作用估算，只决定哪个请求先获得运行槽；ServiceCore 提升请求时重新查询并采用真实前缀，再把实际长度交给 Planner。Scheduler 在执行前预留资源，模型失败时裁剪到原计数，成功后才提交 K/V 与请求结果。Runner 必须自行回滚模型 Context，因为 Scheduler 只拥有请求与外部缓存事务。`OverlapScheduler` 只保存计划和状态快照，不拥有 Request、Executor 或物理块。
+Planner 不修改请求和缓存；同优先级、同等待时间的 Prefill 请求优先选择 `cached_prefix_tokens` 更长者。waiting 阶段的数值是 CPU/CUDA Factory 给出的无副作用估算，只决定哪个请求先获得运行槽；ServiceCore 提升请求时重新查询并采用真实前缀，再把实际长度交给 Planner。
+
+执行前统一检查请求 ID、Request/Executor 别名、候选索引、阶段和词元预算。Runner 支持完整初始 Prefill 时先收集预填充分组，再收集可批执行的 Decode；其余候选逐请求执行。每个分组有独立事务，已提交分组不受后续分组失败影响。
+
+`StepTransaction` 保存 Request 副本和原缓存计数，先预留，再执行模型并在副本上采样。全部页表提交成功后，以不抛异常的交换发布整个分组的 Request，最后逐条发送事件。模型、采样或提交失败时，丢弃副本、裁剪外部缓存并将组内请求置为失败；裁剪失败写入失败原因。Runner 的正常失败返回仍须恢复自身 Context，但模型已成功推进后的采样/提交异常采用终止处理：调用方释放这些 Context，不能重试为原状态。随机采样器的内部状态也不参与回滚。
+
+回调发生在提交之后；回调异常只终止对应的非终态请求，其他行继续通知，已提交词元保留。`OverlapScheduler` 保存计划和快照，并用共享引用保持 Executor 身份；Request、Sampler、策略和缓存对象由调用方保持存活。它不拥有物理块，也不执行设备事件重叠。
 
 调度链分为五层：Chapter10 管理 admission 与 waiting/running，Chapter08 负责单步选择和事务编排，Chapter07 管理 K/V 资源，模型 Executor 组织真实批次，CPU/CUDA Backend 执行算子。Chapter08 不承担网络接入和设备 Kernel 调度。
 
@@ -58,7 +65,7 @@ Planner 不修改请求和缓存；同优先级、同等待时间的 Prefill 请
 4. 阅读 `PriorityAgingPolicy`，确认高优先级与长时间等待如何平衡。
 5. 最后阅读 `OverlapScheduler`，理解预计算计划为什么必须绑定请求、模型和页表快照。
 
-一次调度步遵循“计划、预留、执行、提交”顺序。计划不修改请求；容量不足时请求留到下一轮；执行失败时缓存裁剪到执行前词元数；只有模型与请求都推进后才提交新的缓存长度。
+一次调度步遵循“计划、校验、预留、执行、暂存采样、提交页表、发布请求、发送事件”顺序。容量不足时请求留到下一轮；异常时由事务清理预留。暂存 Request 会复制词元历史，这是本章用来说明提交顺序的实现；扩展到长历史时可改为暂存增量，并保持同样的发布规则。
 
 ## 运行与验证
 
@@ -68,7 +75,7 @@ Planner 不修改请求和缓存；同优先级、同等待时间的 Prefill 请
 bash code/chapter08_scheduling/scripts/run.sh
 ```
 
-`chapter08_cache_transaction_test` 使用公共故障注入器在 `executor.prefill_chunk` 和 `paged_kv.after_write` 精确触发失败，并同时检查命中次数、Request 终态、已提交词元和空闲块恢复。修改事务或失败恢复后运行包含严格警告与 Sanitizer 的专项门禁：
+`chapter08_cache_transaction_test` 覆盖确定性故障点、执行器/Runner/采样器异常、页表部分提交、清理失败和提交后的回调异常，同时检查输出事件、Request 原进度、终态与空闲块。`chapter08_overlap_scheduler_test` 还检查对象替换、同长度输入替换、页表释放重绑和跨调度器计划拒绝。修改事务或失败恢复后运行包含严格警告与 Sanitizer 的专项门禁：
 
 ```bash
 npm run test:fault-injection
@@ -114,4 +121,4 @@ bash code/chapter09_performance/scripts/run_qwen15_moe_scheduling_ab.sh
 | DeepSeek-V2-Lite CPU/CUDA | 独立 MLA 历史，FFN 输入按专家分组；CUDA 使用分页 MLA 事务 |
 | SmolVLM CUDA | 等长图文请求可进入 Packed Prefill，语言解码进入 `CudaEmbeddingBatchRunner`；两者都保持请求 Context 隔离 |
 
-后续扩展包括变长多请求 Prefill Tensor batch、DeepSeek CPU Factory 分页绑定、设备端融合路由与拆回、Deadline、协作式抢占、设备事件重叠和开放环到达率。每项扩展继续沿用 `ExecutorBatchRunner` 的整批提交或整批回滚规则。
+后续扩展包括变长多请求 Prefill Tensor batch、DeepSeek CPU Factory 分页绑定、设备端融合路由与拆回、Deadline、协作式抢占、设备事件重叠和开放环到达率。每项扩展保持分组发布规则，并分别定义可恢复失败和必须销毁 Context 的失败。

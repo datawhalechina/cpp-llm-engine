@@ -9,6 +9,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <stdexcept>
 #include <thread>
 #include <unordered_map>
 #include <utility>
@@ -24,6 +25,9 @@ struct AsyncRequestHandle::State final {
     AdmissionResult admission;
     bool admission_resolved = false;
     bool done = false;
+    std::size_t request_id = 0;
+    bool cancel_queued = false;
+    bool timeout_queued = false;
 };
 
 namespace {
@@ -50,6 +54,9 @@ AsyncCompletionStatus completion_status(
     if (request.finished()) return AsyncCompletionStatus::completed;
     if (request.cancelled()) return AsyncCompletionStatus::cancelled;
     if (request.timed_out()) return AsyncCompletionStatus::timed_out;
+    if (request.phase() == chapter06_generation::RequestPhase::Rejected) {
+        return AsyncCompletionStatus::rejected;
+    }
     return AsyncCompletionStatus::failed;
 }
 
@@ -109,6 +116,7 @@ struct AsyncServiceLoop::Impl final {
     struct Control {
         ControlKind kind = ControlKind::cancel;
         std::size_t request_id = 0;
+        std::weak_ptr<AsyncRequestHandle::State> state;
     };
 
     Impl(
@@ -117,14 +125,19 @@ struct AsyncServiceLoop::Impl final {
         const chapter06_generation::Sampler& sampler_value,
         std::size_t batch_tokens,
         std::size_t prefill_chunk_tokens,
-        std::chrono::microseconds collect_window)
+        std::chrono::microseconds collect_window,
+        SubmissionLimits submission_limits)
         : service(service_value),
           runtime(runtime_value),
           sampler(sampler_value),
           max_batch_tokens(batch_tokens),
           max_prefill_chunk_tokens(prefill_chunk_tokens),
-          submission_collect_window(collect_window),
-          worker([this] { run(); }) {}
+          submission_collect_window(collect_window), limits(submission_limits) {
+        if (!runtime.ready() || batch_tokens == 0 || limits.max_requests == 0 || limits.max_prompt_tokens == 0) {
+            throw std::invalid_argument("asynchronous service budgets must be positive");
+        }
+        worker = std::thread([this] { run(); });
+    }
 
     ~Impl() {
         {
@@ -151,6 +164,7 @@ struct AsyncServiceLoop::Impl final {
     void update_snapshot() {
         const std::lock_guard<std::mutex> lock(mutex);
         latest.metrics = service.metrics();
+        latest.healthy = service.healthy();
         latest.dispatch = dispatch_totals;
         latest.submission_batches = submission_batches;
         latest.max_submission_batch_size = max_submission_batch_size;
@@ -172,19 +186,47 @@ struct AsyncServiceLoop::Impl final {
         }
         if (terminal_ids.empty()) return;
         service.release_terminal();
+        if (!service.healthy()) {
+            last_failure = AsyncFailureDiagnostic{terminal_ids.front(), "service resource release failed"};
+        }
         update_snapshot();
         for (const std::size_t request_id : terminal_ids) {
             auto found = active.find(request_id);
             if (found == active.end()) continue;
             chapter06_generation::Request& request = *found->second.request;
             finish_state(found->second.state, {
-                completion_status(request),
-                AdmissionStatus::accepted,
+                service.healthy() ? completion_status(request) : AsyncCompletionStatus::failed,
+                request.phase() == chapter06_generation::RequestPhase::Rejected
+                    ? AdmissionStatus::invalid_request : AdmissionStatus::accepted,
                 request.generated(),
-                request.failure_reason(),
+                service.healthy() ? request.failure_reason() : "service resource release failed",
             });
+            forget_state(request_id, found->second.state);
             active.erase(found);
         }
+    }
+
+    void forget_state(std::size_t id, const std::shared_ptr<AsyncRequestHandle::State>& state) {
+        const std::lock_guard<std::mutex> lock(mutex);
+        const auto found = identities.find(id);
+        if (found != identities.end() && found->second.lock() == state) identities.erase(found);
+    }
+
+    void enqueue_control(ControlKind kind, std::size_t id,
+                         const std::shared_ptr<AsyncRequestHandle::State>& state) {
+        if (!state) return;
+        const std::lock_guard<std::mutex> state_lock(state->mutex);
+        if (state->done) return;
+        bool& queued = kind == ControlKind::cancel ? state->cancel_queued : state->timeout_queued;
+        if (queued) return;
+        queued = true;
+        control.push_back({kind, id, state});
+    }
+
+    void release_submission_budget(const Submission& item) {
+        const std::lock_guard<std::mutex> lock(mutex);
+        --pending_requests;
+        pending_tokens -= item.request->prompt_size();
     }
 
     void run() {
@@ -218,17 +260,30 @@ struct AsyncServiceLoop::Impl final {
 
             for (Submission& item : incoming) {
                 if (should_stop) {
+                    release_submission_budget(item);
                     finish_state(item.state, {
                         AsyncCompletionStatus::stopped,
                         AdmissionStatus::invalid_request,
                         {},
                         "asynchronous service is stopping",
                     });
+                    forget_state(item.request_id, item.state);
                     continue;
                 }
                 const AdmissionResult admission = service.admit(
                     item.request_id, *item.request, sampler,
                     std::move(item.executor), item.priority);
+                release_submission_budget(item);
+                if (admission.accepted()) {
+                    const std::lock_guard<std::mutex> lock(mutex);
+                    identities[item.request_id] = item.state;
+                } else {
+                    if (item.request->failed()) {
+                        last_failure = AsyncFailureDiagnostic{
+                            item.request_id, item.request->failure_reason()};
+                    }
+                    update_snapshot();
+                }
                 {
                     const std::lock_guard<std::mutex> lock(item.state->mutex);
                     item.state->admission = admission;
@@ -240,6 +295,7 @@ struct AsyncServiceLoop::Impl final {
                         AsyncCompletionStatus::rejected, admission.status, {},
                         "request admission rejected",
                     });
+                    forget_state(item.request_id, item.state);
                     continue;
                 }
                 active.emplace(item.request_id, ActiveRequest{
@@ -247,6 +303,8 @@ struct AsyncServiceLoop::Impl final {
             }
 
             for (const Control& command : controls) {
+                const auto found = active.find(command.request_id);
+                if (found == active.end() || found->second.state != command.state.lock()) continue;
                 if (command.kind == ControlKind::cancel) service.cancel(command.request_id);
                 else service.timeout(command.request_id);
             }
@@ -279,6 +337,18 @@ struct AsyncServiceLoop::Impl final {
                     dispatch_totals.prefill_group_calls += step.prefill_group_calls;
                     dispatch_totals.prefill_group_requests +=
                         step.prefill_group_requests;
+                    const bool can_recover_after_release = std::any_of(
+                        active.begin(), active.end(), [](const auto& item) {
+                            return item.second.request->terminal();
+                        });
+                    if (step.scheduled_requests == 0 && !can_recover_after_release) {
+                        for (auto& [id, item] : active) {
+                            (void)id;
+                            if (!item.request->terminal()) {
+                                item.request->mark_failed("service dispatch made no progress within configured budgets");
+                            }
+                        }
+                    }
                 } catch (...) {
                     for (auto& [request_id, item] : active) {
                         (void)request_id;
@@ -301,11 +371,16 @@ struct AsyncServiceLoop::Impl final {
     std::size_t max_batch_tokens = 0;
     std::size_t max_prefill_chunk_tokens = 0;
     std::chrono::microseconds submission_collect_window{0};
+    SubmissionLimits limits;
+    std::size_t pending_requests = 0;
+    std::size_t pending_tokens = 0;
+    std::size_t submission_rejections = 0;
     mutable std::mutex mutex;
     std::condition_variable changed;
     std::deque<Submission> submissions;
     std::deque<Control> control;
     std::unordered_map<std::size_t, ActiveRequest> active;
+    std::unordered_map<std::size_t, std::weak_ptr<AsyncRequestHandle::State>> identities;
     AsyncServiceSnapshot latest;
     DispatchStats dispatch_totals;
     std::size_t submission_batches = 0;
@@ -321,10 +396,11 @@ AsyncServiceLoop::AsyncServiceLoop(
     const chapter06_generation::Sampler& sampler,
     std::size_t max_batch_tokens,
     std::size_t max_prefill_chunk_tokens,
-    std::chrono::microseconds submission_collect_window)
+    std::chrono::microseconds submission_collect_window,
+    SubmissionLimits limits)
     : impl_(std::make_unique<Impl>(
           service, runtime, sampler, max_batch_tokens, max_prefill_chunk_tokens,
-          submission_collect_window)) {}
+          submission_collect_window, limits)) {}
 
 AsyncServiceLoop::~AsyncServiceLoop() = default;
 
@@ -334,6 +410,7 @@ AsyncRequestHandle AsyncServiceLoop::submit(
     std::shared_ptr<chapter06_generation::RequestModelExecutor> executor,
     int priority) {
     auto state = std::make_shared<AsyncRequestHandle::State>();
+    state->request_id = request_id;
     {
         const std::lock_guard<std::mutex> lock(impl_->mutex);
         if (impl_->stopping) {
@@ -345,6 +422,24 @@ AsyncRequestHandle AsyncServiceLoop::submit(
             });
             return AsyncRequestHandle(std::move(state));
         }
+        if (impl_->pending_requests >= impl_->limits.max_requests ||
+            prompt.size() > impl_->limits.max_prompt_tokens - impl_->pending_tokens) {
+            ++impl_->submission_rejections;
+            finish_state(state, {AsyncCompletionStatus::rejected,
+                AdmissionStatus::queue_full, {}, "submission capacity exceeded"});
+            return AsyncRequestHandle(std::move(state));
+        }
+        const auto& config = impl_->runtime.config();
+        if (prompt.empty() || (config.max_context_tokens > 0 &&
+            (prompt.size() > config.max_context_tokens ||
+             config.max_new_tokens > config.max_context_tokens - prompt.size()))) {
+            finish_state(state, {AsyncCompletionStatus::rejected,
+                AdmissionStatus::invalid_request, {}, "request exceeds runtime context budget"});
+            return AsyncRequestHandle(std::move(state));
+        }
+        ++impl_->pending_requests;
+        impl_->pending_tokens += prompt.size();
+        impl_->identities.emplace(request_id, state);
         impl_->submissions.push_back({
             request_id,
             std::make_unique<chapter06_generation::Request>(std::move(prompt)),
@@ -360,7 +455,10 @@ AsyncRequestHandle AsyncServiceLoop::submit(
 void AsyncServiceLoop::cancel(std::size_t request_id) {
     {
         const std::lock_guard<std::mutex> lock(impl_->mutex);
-        impl_->control.push_back({Impl::ControlKind::cancel, request_id});
+        const auto found = impl_->identities.find(request_id);
+        if (found != impl_->identities.end()) {
+            impl_->enqueue_control(Impl::ControlKind::cancel, request_id, found->second.lock());
+        }
     }
     impl_->changed.notify_one();
 }
@@ -368,14 +466,38 @@ void AsyncServiceLoop::cancel(std::size_t request_id) {
 void AsyncServiceLoop::timeout(std::size_t request_id) {
     {
         const std::lock_guard<std::mutex> lock(impl_->mutex);
-        impl_->control.push_back({Impl::ControlKind::timeout, request_id});
+        const auto found = impl_->identities.find(request_id);
+        if (found != impl_->identities.end()) {
+            impl_->enqueue_control(Impl::ControlKind::timeout, request_id, found->second.lock());
+        }
+    }
+    impl_->changed.notify_one();
+}
+
+void AsyncServiceLoop::cancel(const AsyncRequestHandle& handle) {
+    if (!handle.state_) return;
+    {
+        const std::lock_guard<std::mutex> lock(impl_->mutex);
+        impl_->enqueue_control(Impl::ControlKind::cancel, handle.state_->request_id, handle.state_);
+    }
+    impl_->changed.notify_one();
+}
+
+void AsyncServiceLoop::timeout(const AsyncRequestHandle& handle) {
+    if (!handle.state_) return;
+    {
+        const std::lock_guard<std::mutex> lock(impl_->mutex);
+        impl_->enqueue_control(Impl::ControlKind::timeout, handle.state_->request_id, handle.state_);
     }
     impl_->changed.notify_one();
 }
 
 AsyncServiceSnapshot AsyncServiceLoop::snapshot() const {
     const std::lock_guard<std::mutex> lock(impl_->mutex);
-    return impl_->latest;
+    auto snapshot = impl_->latest;
+    snapshot.queued_submissions = impl_->submissions.size();
+    snapshot.submission_rejections = impl_->submission_rejections;
+    return snapshot;
 }
 
 }  // namespace chapter10_serving

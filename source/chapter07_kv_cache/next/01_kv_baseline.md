@@ -11,7 +11,7 @@ K: [S, Hkv, Dh]
 V: [S, Hkv, Dh]
 ```
 
-Prefill 一次产生多个位置；Decode 每次追加一个位置。缓存保存的是投影并应用位置编码后的 K/V，不保存 query 和 Attention 输出。完整公式见[公式表 F-KV-01](/reference/formulas#f-kv-01)。
+Prefill 一次产生多个位置；Decode 每次追加一个位置。本节标准 GQA 路径保存投影并应用 RoPE 后的 key，以及投影后未应用 RoPE 的 value，不保存 query 和 Attention 输出。完整公式见[公式表 F-KV-01](/reference/formulas#f-kv-01)。
 
 TinyLlama 使用分组查询注意力（GQA）。当 `Hq = 4`、`Hkv = 2` 时，query head 0、1 共用 KV head 0，query head 2、3 共用 KV head 1。因此每个词元占用的缓存宽度是 `Hkv * Dh`，而不是 `Hq * Dh`。
 

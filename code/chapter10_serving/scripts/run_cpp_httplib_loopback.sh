@@ -49,4 +49,21 @@ stream="$(curl --fail --silent --show-error --max-time 10 -N \
 grep -q 'data: {"token":' <<<"${stream}"
 grep -q 'finish_reason":"stop' <<<"${stream}"
 
+spaced_stream="$(curl --fail --silent --show-error --max-time 10 -N \
+    -H 'Content-Type: application/json' \
+    -d $'{"request_id":23,"prompt_tokens":[1,2],"stream":\n  true}' \
+    "http://127.0.0.1:${port}/v1/completions")"
+grep -q 'data: {"token":' <<<"${spaced_stream}"
+
+for body in '{"stream":true}' '{"request_id":24,"stream":true}' \
+    '{"request_id":25,"prompt_tokens":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31],"stream":true}'; do
+    rejected="$(curl --silent --show-error --max-time 10 \
+        -H 'Content-Type: application/json' -d "${body}" \
+        -w $'\n%{http_code}\n%{content_type}' \
+        "http://127.0.0.1:${port}/v1/completions")"
+    grep -q '"error":' <<<"${rejected}"
+    grep -qx '400' <<<"${rejected}"
+    grep -qx 'application/json' <<<"${rejected}"
+done
+
 echo "Chapter10 cpp-httplib loopback passed"

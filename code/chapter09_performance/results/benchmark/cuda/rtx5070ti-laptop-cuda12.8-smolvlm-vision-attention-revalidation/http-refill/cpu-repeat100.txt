@@ -1,0 +1,215 @@
+Internal ctest changing into directory: /tmp/cpp-llm-engine-http-stop-cpu
+Test project /tmp/cpp-llm-engine-http-stop-cpu
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+    Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+    Start 15: chapter10_async_service_test
+1/1 Test #15: chapter10_async_service_test .....   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+async                =   0.01 sec*proc (1 test)
+concurrency          =   0.01 sec*proc (1 test)
+integration          =   0.01 sec*proc (1 test)
+level-integration    =   0.01 sec*proc (1 test)
+owner-chapter10      =   0.01 sec*proc (1 test)
+serving              =   0.01 sec*proc (1 test)
+status-active        =   0.01 sec*proc (1 test)
+
+Total Test time (real) =   0.79 sec

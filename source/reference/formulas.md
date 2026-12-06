@@ -512,15 +512,18 @@ speedup = baseline_time / optimized_time
 服务指标是请求生命周期的可观测投影。若统计窗口内没有跨窗口遗留请求，接受数应等于各终态数量之和，且在途请求归零。
 
 ```text
-terminal = completed + failed + cancelled + timed_out
+terminal = completed + failed + cancelled + timed_out + rejected
 inflight = accepted - terminal
 
 closed-window required: accepted = terminal
 closed-window required: inflight = 0
-resource required: released = terminal
+service-entry required: released = terminal
+cleanup required: cleanup_errors = 0
 ```
 
-代码对应：Chapter10 `ServiceMetrics`、`code/engine` 的嵌入请求服务测试。验证重点：成功、异常、客户端断开、超时和 Context 生命周期释放。
+`rejected` 只统计已经准入、随后被 Runtime 拒绝的请求；入口容量和参数检查拒绝不计入 accepted。终态计数在服务条目移除时记录，因此执行结束但尚未回收的条目仍在账本的 inflight 中。资源正确性还需核对请求引用和 Context 生命周期，释放回调出错时不能单凭 released 判断归还成功。
+
+代码对应：Chapter10 `ServiceMetrics`、`code/engine` 的嵌入请求服务测试。验证重点：成功、异常、客户端断开、显式超时、Runtime 拒绝和 Context 生命周期释放。
 
 ## 多模态
 

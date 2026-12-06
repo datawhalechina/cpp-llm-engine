@@ -6,7 +6,7 @@ Chapter06 定义单请求生成，Chapter07 管理 K/V 资源，Chapter08 选择
 
 | 学习线 | 本章怎样学习 | 可验证产物 |
 | --- | --- | --- |
-| 服务生命周期 | 从准入进入等待与运行状态，再处理取消、超时、失败和统一释放 | 固定状态转换、容量结果和资源归零 |
+| 服务生命周期 | 从准入进入等待与运行状态，再处理取消、超时、失败和统一释放 | 状态转换、容量结果、请求引用回收与异常隔离 |
 | 协议与并发 | 把 Completion/SSE 映射到 ServiceCore，并用异步循环连接网络线程与调度 | 协议适配测试、真实套接字回环和并发事件检查 |
 | 真实模型服务 | 连接真实分词器、模型执行器和请求上下文，沿用相同服务核心 | TinyLlama/Qwen3 HTTP 验证、Qwen1.5-MoE 动态准入、DeepSeek HTTP/SSE 与指标检查 |
 | G GPU 扩展坐标 | 保持 ServiceCore 生命周期不变，把 Executor 替换为设备后端 | TinyLlama、Qwen3 与 DeepSeek 已通过 CUDA 服务测试；DeepSeek 文本入口同时连接分页 MLA 与真实 Tokenizer |
@@ -19,7 +19,7 @@ Chapter06 定义单请求生成，Chapter07 管理 K/V 资源，Chapter08 选择
 | 请求准备收集器 | 在准入前批量准备词元、视觉嵌入和请求执行器 | [`10.3 输入准备`](./03_transport_completion.md#准入前准备模型输入) |
 | SSE | 通过一个 HTTP 响应持续发送词元事件 | [`10.4 流式输出`](./04_sse_disconnect.md) |
 | 异步服务循环 | 网络线程提交请求，后台单线程持续推进调度 | [`10.5 并发与组批`](./05_concurrency_batching.md) |
-| 背压（backpressure） | 下游暂时写不动；当前实现取消请求并释放资源 | [`10.4 流式输出`](./04_sse_disconnect.md) |
+| 背压（backpressure） | 下游暂时写不动；接口测试取消策略，真实传输使用有界等待队列 | [`10.4 流式输出`](./04_sse_disconnect.md) |
 
 ![Chapter 10 主图：从请求准入到终态释放](../../assets/diagrams/chapter10-serving.svg)
 
@@ -29,7 +29,7 @@ Chapter06 定义单请求生成，Chapter07 管理 K/V 资源，Chapter08 选择
 
 先跟踪服务核心中的请求所有权，再观察 HTTP/SSE 和并发接入怎样驱动同一生命周期，最后连接真实模型。学习并发时，对照请求级工作线程与 Chapter08 张量组批，区分连接接入、线程重叠和模型批量执行。
 
-| 顺序 | 路线 | 页面 | 先看源码 | 读完后应看到什么 |
+| 顺序 | 路线 | 页面 | 读完后追踪源码 | 读完后应看到什么 |
 | --- | --- | --- | --- | --- |
 | 1 | 服务核心 | [`10.1 ServiceCore 与准入`](./01_service_core.md)、[`10.2 终态释放`](./02_terminal_release.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/src/service_core.cpp"><code>service_core.cpp</code></a> | 请求怎样进入、停止并释放所有权 |
 | 2 | 协议与并发 | [`10.3 Transport 与 Completion`](./03_transport_completion.md)、[`10.4 SSE`](./04_sse_disconnect.md) | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/src/http_adapter.cpp"><code>http_adapter.cpp</code></a>、<a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/src/request_preparer.cpp"><code>request_preparer.cpp</code></a> | 输入准备、断连和写回失败怎样映射为服务请求与终态 |
@@ -44,7 +44,7 @@ Chapter06 定义单请求生成，Chapter07 管理 K/V 资源，Chapter08 选择
 | --- | --- | --- | --- |
 | L1 生命周期 | `bash code/chapter10_serving/scripts/run.sh` | 准入、执行、取消、超时、HTTP/SSE 接口、释放和指标测试通过 | 学完本章必做 |
 | L2 套接字回环 | `bash code/chapter10_serving/scripts/run_cpp_httplib_loopback.sh` | health、metrics、Completion 和 SSE 通过 | 本地可准备 cpp-httplib 时执行 |
-| L3 真实 CPU 服务 | `bash code/engine/scripts/run_real_http_server.sh --check` | TinyLlama 固定结果、上下文隔离和资源释放通过 | 本地有模型时执行 |
+| L3 真实 CPU 服务 | `bash code/engine/scripts/run_real_http_server.sh --check` | TinyLlama 固定词元输入、完整响应、SSE 参考词元及累计终态计数通过 | 本地有模型时执行 |
 | L4 模型与设备扩展 | 按[代码 README](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/README.md#运行与验证)选择 Qwen、MoE、DeepSeek、CUDA 或 SmolVLM 入口 | 所选模型的同步/流式输出、请求隔离、组批计数和终态释放符合能力声明 | 学习扩展路线时选做 |
 
 L1 入口会构建 Chapter06–08 依赖与 `chapter10_serving`，再运行服务核心、终态释放、HTTP/SSE、异步事件循环、请求准备收集器和请求工作线程六组测试。各模型当前支持的 CPU、CUDA、生成与服务层级见[模型支持矩阵](../../reference/model_support.md)。

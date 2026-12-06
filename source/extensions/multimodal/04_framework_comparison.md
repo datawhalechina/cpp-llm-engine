@@ -25,8 +25,12 @@ Python 参考提供数值正确性基线。C++ 内存所有权由组件测试验
 | Transformers | 处理器、模态编码器、视觉投影器 | 处理器产出文本与模态张量，模型按聊天模板和占位符组成输入 | 模型 `generate()` 与通用生成配置 |
 | vLLM | `BaseMultiModalProcessor`、模态编码器（Tower）与视觉投影器 | 处理器计算占位区间；模型把编码器输出并入输入嵌入 | 引擎核心、K/V Cache、调度器、输出处理 |
 | SGLang | `BaseMultimodalProcessor`、图片特征提取；可选 Rust 预处理 | `pad_input_ids` 固定占位词元和模态哈希，模型返回图片特征 | Radix Cache、调度器、模型运行器、服务入口 |
+| [TensorRT-LLM](https://nvidia.github.io/TensorRT-LLM/latest/developer-guide/multimodal.html) | 模态输入、编码器及模型编码缓存 | 请求数据与模型执行视图分别管理，编码结果进入语言侧执行 | 执行器、K/V 系统、调度和响应 |
+| [DeepInfer](https://github.com/deepseek-ai/DeepInfer/blob/main/deepinfer/engine/llm_engine.py) | 多模态处理器、模型的模态映射与资源池 | 按模型能力和引擎角色构造处理器，将模态结果交给共享 Worker/调度 | 序列推进与资源管理；公开离线核心之外的在线协议需另接 |
 | llama.cpp | `libmtmd`、模态模型与 `mmproj` | `libmtmd` 编码媒体并把嵌入交给 `libllama` | `llama_context`、采样与服务端 |
 | 本教程 | `code/multimodal` 的图片处理、SigLIP、视觉投影器与组装器 | `EmbeddingRequestExecutor` 接收 `[positions, hidden]` 和独立解码器上下文 | Chapter06–10 的生成运行时、K/V、调度器与服务核心 |
+
+核验日期为 2026-12-05。四个推理框架的模型支持和缓存配置各不相同，这里比较职责与交接方式。视觉编码批次、语言预填充批次和解码批次分别形成；看到多请求同时返回，仍要通过对应阶段的调用计数判断哪一段真正合批。
 
 vLLM 的[多模态处理设计](https://docs.vllm.ai/en/latest/design/mm_processing/)把提示词更新、占位区间和处理结果缓存集中在处理器层；模型适配通过 [`SupportsMultiModal`](https://github.com/vllm-project/vllm/blob/main/docs/contributing/model/multimodal.md)声明语言模型、模态编码器以及嵌入合并方式。模型执行随后进入同一个引擎和调度循环。
 

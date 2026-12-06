@@ -1,0 +1,107 @@
+-- Configuring done (0.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: /tmp/cpp-llm-multimodal-cuda
+[  4%] Built target chapter07_kv_cache
+[ 11%] Built target chapter06_generation
+[ 22%] Built target chapter01_tensor_loader
+[ 44%] Built target chapter05_quantization
+[ 44%] Built target chapter01_real_tokenizer
+[ 68%] Built target cpp_llm_engine_cuda
+[ 71%] Built target chapter05_quantization_avx2
+[ 73%] Built target chapter08_scheduling
+[ 84%] Built target cpp_llm_multimodal
+[ 84%] Built target cpp_llm_engine_llama_cpu_model
+[ 86%] Built target cpp_llm_engine_llama_cuda_model
+[ 93%] Built target chapter10_serving
+[ 97%] Built target cpp_llm_multimodal_cuda
+[100%] Built target multimodal_cuda_smolvlm_context_inspect
+http_reference_lengths: 82,82
+http_reference_tokens: variant=0 "generated_token_ids":[378,2443,2744,253,10059,2524,351,253]
+http_reference_tokens: variant=1 "generated_token_ids":[378,2443,3593,253,10574,284,7545,3969]
+http_mixed_round: 1/4 input_kind=images sync_variant=0 sse_variant=1 positions_match=true cache_match=true reported_workspace_bytes=97183232 row_pointer_tables=19 accepted=2 released=2
+service_round: 1/4 batch=2 accepted=2 completed=2 released=2 decode_workspaces=1 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 2/4 input_kind=images sync_variant=1 sse_variant=0 positions_match=true cache_match=true reported_workspace_bytes=97183232 row_pointer_tables=19 accepted=4 released=4
+service_round: 2/4 batch=2 accepted=4 completed=4 released=4 decode_workspaces=1 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 3/4 input_kind=images sync_variant=0 sse_variant=1 positions_match=true cache_match=true reported_workspace_bytes=97183232 row_pointer_tables=19 accepted=6 released=6
+service_round: 3/4 batch=2 accepted=6 completed=6 released=6 decode_workspaces=1 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 4/4 input_kind=images sync_variant=1 sse_variant=0 positions_match=true cache_match=true reported_workspace_bytes=97183232 row_pointer_tables=19 accepted=8 released=8
+service_round: 4/4 batch=2 accepted=8 completed=8 released=8 decode_workspaces=1 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+lifecycle_stop_policy: test-configured-token token=2744 short_tokens=3 long_tokens=8 model_eos=49279
+lifecycle_round: 1/16 refill=complete paired_decode_steps=4 accepted=3 completed=3 cancelled=0 released=3 generated=14 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 2/16 refill=cancel paired_decode_steps=3 accepted=6 completed=5 cancelled=1 released=6 generated=27 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 3/16 refill=complete paired_decode_steps=4 accepted=9 completed=8 cancelled=1 released=9 generated=41 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 4/16 refill=cancel paired_decode_steps=3 accepted=12 completed=10 cancelled=2 released=12 generated=54 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 5/16 refill=complete paired_decode_steps=4 accepted=15 completed=13 cancelled=2 released=15 generated=68 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 6/16 refill=cancel paired_decode_steps=3 accepted=18 completed=15 cancelled=3 released=18 generated=81 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 7/16 refill=complete paired_decode_steps=4 accepted=21 completed=18 cancelled=3 released=21 generated=95 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 8/16 refill=cancel paired_decode_steps=3 accepted=24 completed=20 cancelled=4 released=24 generated=108 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 9/16 refill=complete paired_decode_steps=4 accepted=27 completed=23 cancelled=4 released=27 generated=122 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 10/16 refill=cancel paired_decode_steps=3 accepted=30 completed=25 cancelled=5 released=30 generated=135 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 11/16 refill=complete paired_decode_steps=4 accepted=33 completed=28 cancelled=5 released=33 generated=149 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 12/16 refill=cancel paired_decode_steps=3 accepted=36 completed=30 cancelled=6 released=36 generated=162 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 13/16 refill=complete paired_decode_steps=4 accepted=39 completed=33 cancelled=6 released=39 generated=176 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 14/16 refill=cancel paired_decode_steps=3 accepted=42 completed=35 cancelled=7 released=42 generated=189 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 15/16 refill=complete paired_decode_steps=4 accepted=45 completed=38 cancelled=7 released=45 generated=203 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 16/16 refill=cancel paired_decode_steps=3 accepted=48 completed=40 cancelled=8 released=48 generated=216 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+decoder_layers: 32
+vision_mode: full-tile
+prompt_mode: mixed-text-vision
+vision_gemv_path: q8-warp
+vision_attention_path: three-stage
+vision_reference_max_error: 0
+language_gemv_path: q8-warp
+visual_tokens: 64
+text_tokens: 18
+prompt_prefix_tokens: 6
+prompt_suffix_tokens: 12
+sequence_tokens: 82
+hidden_size: 960
+logits_maximum_error: 0.0001077651978
+logits_cosine_similarity: 1
+cpu_greedy_token: 378
+cuda_greedy_token: 378
+decode_performed: true
+decode_logits_maximum_error: 6.84261322e-05
+decode_logits_cosine_similarity: 1
+cpu_decode_greedy_token: 2443
+cuda_decode_greedy_token: 2443
+runtime_generated_tokens: 378,2443,2744,253,10059,2524,351,253
+runtime_generated_text:  The image shows a newspaper article with a
+runtime_context_positions: 89,89
+service_mode: true
+service_batch_size: 2
+generation_token_limit: 8
+service_sync_match: true
+service_stream_match: true
+service_metrics_match: true
+service_factory_calls: 8
+service_vision_batch_calls: 4
+service_vision_max_batch_size: 2
+service_async_prefill_group_calls: 4
+service_async_tensor_batch_requests: 56
+service_async_packed_prefill_calls: 4
+service_batch_match: true
+service_rejections_match: true
+service_batch_released: true
+service_model_batch_calls: 7
+service_tensor_batch_requests: 14
+service_prefill_group_calls: 1
+service_prefill_group_requests: 2
+service_batch_workspaces: 1
+service_packed_prefill_calls: 1
+service_prefill_workspaces: 1
+service_request_parse_image_decode_ms: 20.829891
+service_preprocess_ms: 47.105202
+service_vision_ms: 3294.655484
+service_embedding_composition_ms: 9.317851
+service_language_prefill_calls: 4
+service_language_prefill_requests: 8
+service_language_prefill_ms: 554.32235
+service_language_decode_calls: 28
+service_language_decode_requests: 56
+service_language_decode_ms: 211.593385
+service_end_to_end_ms: 4195.219668
+service_serial_prefill_ms: 120.871307
+service_batched_prefill_ms: 113.37024
+context_positions: 83,83
+cpu_cuda_match: true

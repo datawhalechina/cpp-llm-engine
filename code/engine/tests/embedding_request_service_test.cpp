@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -222,6 +223,89 @@ int main() {
                     }
                 }
             }
+        }
+    });
+    suite.run("asynchronous HTTP preserves different stop lengths across Completion and SSE", [&] {
+        auto mixed_config = config;
+        mixed_config.max_new_tokens = 8;
+        chapter06_generation::Runtime mixed_runtime(mixed_config);
+        chapter10_serving::ServiceCore service(2, 2);
+        chapter10_serving::AsyncServiceLoop loop(service, mixed_runtime, sampler);
+        for (std::size_t round = 0; round < 4; ++round) {
+            const std::string bodies[]{
+                "{\"request_id\":" + std::to_string(10000 + round * 2) + ",\"prompt_tokens\":[0,0,0]}",
+                "{\"request_id\":" + std::to_string(10001 + round * 2) + ",\"prompt_tokens\":[0,0,0]}"};
+            std::vector<std::shared_ptr<ContextState>> states(2);
+            std::vector<std::weak_ptr<chapter06_generation::RequestModelExecutor>> executors(2);
+            chapter10_serving::CompletionRequestCollector collector(
+                [&](const std::vector<chapter10_serving::HttpRequest>& requests,
+                    std::vector<chapter10_serving::CompletionPreparationResult>* results) {
+                    results->assign(requests.size(), {});
+                    for (std::size_t index = 0; index < requests.size(); ++index) {
+                        const std::size_t variant = requests[index].body == bodies[0] ? 0 : 1;
+                        states[variant] = std::make_shared<ContextState>();
+                        auto executor = cpp_llm_engine::EmbeddingRequestExecutor::create(
+                            std::make_unique<ServiceEmbeddingContext>(states[variant], false,
+                                variant == 0 ? 3 : 100, variant == 0 ? 2 : 1), make_embeddings());
+                        executors[variant] = executor;
+                        (*results)[index].prepared.executor = std::move(executor);
+                        (*results)[index].prepared.prompt_positions = {0, 0, 0};
+                        (*results)[index].status = chapter10_serving::CompletionPrepareStatus::ready;
+                    }
+                }, 2);
+            chapter10_serving::HttpAdapter adapter(service, mixed_runtime, sampler, {}, {}, {}, &loop, &collector);
+            chapter10_serving::HttpResponse responses[2];
+            RecordingWriter writer;
+            const auto stream_variant = round % 2;
+            std::thread first([&] {
+                responses[0] = stream_variant == 0
+                    ? adapter.handle_stream({"POST", "/v1/completions", bodies[0]}, writer)
+                    : adapter.handle({"POST", "/v1/completions", bodies[0]});
+            });
+            std::thread second([&] {
+                responses[1] = stream_variant == 1
+                    ? adapter.handle_stream({"POST", "/v1/completions", bodies[1]}, writer)
+                    : adapter.handle({"POST", "/v1/completions", bodies[1]});
+            });
+            first.join();
+            second.join();
+            const auto sync_variant = 1 - stream_variant;
+            const std::string expected_sync = sync_variant == 0 ? "[2,2,4]" : "[1,1,1,1,1,1,1,1]";
+            CPP_LLM_CHECK_EQ(suite, responses[0].status_code, 200);
+            CPP_LLM_CHECK_EQ(suite, responses[1].status_code, 200);
+            CPP_LLM_CHECK(suite, responses[sync_variant].body.find("\"generated_token_ids\":" + expected_sync) != std::string::npos);
+            CPP_LLM_CHECK(suite, responses[sync_variant].body.find("\"request_id\":" +
+                std::to_string(10000 + round * 2 + sync_variant) + ",") != std::string::npos);
+            const std::size_t output_count = stream_variant == 0 ? 3 : 8;
+            std::size_t cursor = 0;
+            for (std::size_t step = 0; step < output_count; ++step) {
+                const auto token = stream_variant == 1 ? 1 : (step == 2 ? 4 : 2);
+                const auto marker = "data: {\"token\":" + std::to_string(token) + ",\"step\":" + std::to_string(step) + "}";
+                const auto found = writer.body.find(marker, cursor);
+                CPP_LLM_CHECK(suite, found != std::string::npos);
+                if (found != std::string::npos) cursor = found + marker.size();
+            }
+            std::size_t event_count = 0;
+            cursor = 0;
+            while ((cursor = writer.body.find("data: {\"token\":", cursor)) != std::string::npos) { ++event_count; ++cursor; }
+            CPP_LLM_CHECK_EQ(suite, event_count, output_count);
+            CPP_LLM_CHECK(suite, writer.finished && writer.head.content_type == "text/event-stream");
+            CPP_LLM_CHECK(suite, writer.body.find("\"finish_reason\":\"stop\"") != std::string::npos);
+            for (std::size_t variant = 0; variant < 2; ++variant) {
+                CPP_LLM_REQUIRE(suite, states[variant] != nullptr);
+                CPP_LLM_CHECK(suite, states[variant]->destroyed && executors[variant].expired());
+                CPP_LLM_CHECK_EQ(suite, states[variant]->decode_calls, variant == 0 ? 2U : 7U);
+                CPP_LLM_CHECK_EQ(suite, states[variant]->final_position, variant == 0 ? 5U : 10U);
+            }
+            const auto snapshot = loop.snapshot();
+            CPP_LLM_CHECK_EQ(suite, snapshot.metrics.accepted_total, (round + 1) * 2);
+            CPP_LLM_CHECK_EQ(suite, snapshot.metrics.completed_total, (round + 1) * 2);
+            CPP_LLM_CHECK_EQ(suite, snapshot.metrics.released_total, (round + 1) * 2);
+            CPP_LLM_CHECK_EQ(suite, snapshot.metrics.generated_tokens_total, (round + 1) * 11);
+            CPP_LLM_CHECK_EQ(suite, snapshot.metrics.failed_total, 0U);
+            CPP_LLM_CHECK_EQ(suite, snapshot.metrics.cancelled_total, 0U);
+            CPP_LLM_CHECK_EQ(suite, snapshot.waiting, 0U);
+            CPP_LLM_CHECK_EQ(suite, snapshot.running, 0U);
         }
     });
     suite.run("short requests refill slots while long embedding requests keep decoding", [&] {

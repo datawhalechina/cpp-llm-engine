@@ -1,5 +1,5 @@
 // Chapter 08：实现 StepBatchPlan、Continuous Batching 和执行输入交接。
-// 契约：计划阶段只读；执行前预留，推进后提交，否则裁剪回原计数。
+// 契约：计划先校验；请求结果暂存，页表提交后发布，异常清理并终止请求。
 // 验证：step_scheduler_test.cpp 与 cache_transaction_test.cpp。
 #include "chapter08_scheduling/step_scheduler.h"
 
@@ -12,10 +12,121 @@
 #include <limits>
 #include <set>
 #include <stdexcept>
+#include <type_traits>
 #include <unordered_set>
 #include <utility>
 
 namespace chapter08_scheduling {
+namespace {
+
+bool valid_plan(const std::vector<ScheduledRequest>& requests, const StepBatchPlan& plan) {
+    std::unordered_set<std::size_t> ids;
+    std::unordered_set<const chapter06_generation::Request*> identities;
+    std::unordered_set<const chapter06_generation::RequestModelExecutor*> executors;
+    for (const auto& item : requests) {
+        if (item.request == nullptr || item.request->terminal()) continue;
+        if (!ids.insert(item.request_id).second ||
+            !identities.insert(item.request).second ||
+            (item.executor != nullptr &&
+             !executors.insert(item.executor->underlying_executor()).second)) return false;
+    }
+    std::unordered_set<std::size_t> indices;
+    std::size_t tokens = 0, prefills = 0;
+    for (const auto& candidate : plan.candidates) {
+        if (candidate.scheduled_index >= requests.size() ||
+            !indices.insert(candidate.scheduled_index).second) return false;
+        const auto& item = requests[candidate.scheduled_index];
+        if (item.request == nullptr || item.sampler == nullptr || item.request->terminal() ||
+            item.request != candidate.request || item.request_id != candidate.request_id ||
+            candidate.prefill == item.request->prefilled() || candidate.token_count == 0 ||
+            tokens > plan.token_budget || candidate.token_count > plan.token_budget - tokens)
+            return false;
+        if (candidate.prefill) {
+            const auto remaining = std::max<std::size_t>(1, item.request->remaining_prompt_tokens());
+            if (candidate.token_count > remaining ||
+                ((item.executor == nullptr || !item.executor->supports_chunked_prefill()) &&
+                 candidate.token_count != remaining)) return false;
+            ++prefills;
+        } else if (candidate.token_count != 1) return false;
+        tokens += candidate.token_count;
+    }
+    return tokens == plan.scheduled_tokens && prefills == plan.prefill_requests &&
+        plan.candidates.size() - prefills == plan.decode_requests;
+}
+
+// Request publication is atomic within one execution group. Model Contexts that
+// have advanced before a later failure are retired, never retried as rolled back.
+class StepTransaction {
+public:
+    explicit StepTransaction(chapter07_kv_cache::KvCacheTransaction* pool) : pool_(pool) {}
+    ~StepTransaction() { if (!finished_) abort("scheduler transaction interrupted"); }
+
+    bool reserve(const ScheduledRequest& item, std::size_t before, std::size_t after) {
+        rows_.push_back({item.request_id, item.request, *item.request, before, after});
+        if (pool_ != nullptr && !pool_->reserve(item.request_id, after)) {
+            const bool restored = restore(rows_.back());
+            if (!restored) {
+                item.request->mark_failed("KV reservation rollback failed");
+                throw std::runtime_error("KV reservation rollback failed");
+            }
+            rows_.pop_back();
+            return false;
+        }
+        return true;
+    }
+    chapter06_generation::Request* staged(std::size_t index) { return &rows_[index].staged; }
+    void keep_previous_tokens(std::size_t index) { rows_[index].after = rows_[index].before; }
+
+    bool commit() {
+        for (const auto& row : rows_) {
+            if (pool_ != nullptr && !(row.after == row.before
+                    ? pool_->trim_to_tokens(row.id, row.before)
+                    : pool_->commit_tokens(row.id, row.after))) return false;
+        }
+        static_assert(std::is_nothrow_swappable_v<chapter06_generation::Request>);
+        for (auto& row : rows_) {
+            using std::swap;
+            swap(*row.request, row.staged);
+        }
+        finished_ = true;
+        return true;
+    }
+    void abort(const std::string& reason) noexcept {
+        for (const auto& row : rows_) {
+            const bool restored = restore(row);
+            try {
+                row.request->mark_failed(restored ? reason : reason + "; KV rollback failed");
+            } catch (...) { /* Cleanup must continue for the remaining rows. */ }
+        }
+        finished_ = true;
+    }
+
+private:
+    struct Row {
+        std::size_t id;
+        chapter06_generation::Request* request;
+        chapter06_generation::Request staged;
+        std::size_t before;
+        std::size_t after;
+    };
+    bool restore(const Row& row) noexcept {
+        if (pool_ == nullptr) return true;
+        try { return pool_->trim_to_tokens(row.id, row.before); }
+        catch (...) { return false; }
+    }
+    chapter07_kv_cache::KvCacheTransaction* pool_;
+    std::vector<Row> rows_;
+    bool finished_ = false;
+};
+
+void deliver_token(const TokenStreamCallback& callback, const ScheduledRequest& item,
+                   chapter06_generation::TokenId token, std::size_t step) {
+    if (!callback) return;
+    try { callback(item.request_id, token, step); }
+    catch (...) { item.request->mark_failed("token delivery failed after commit"); }
+}
+
+}  // namespace
 
 PriorityAgingPolicy::PriorityAgingPolicy(PriorityAgingConfig config) : config_(config) {
     if (config_.aging_interval_steps == 0) {
@@ -219,6 +330,17 @@ StepBatchStats ContinuousBatchScheduler::execute_plan(
     const chapter06_generation::ExecutorBatchRunner* batch_runner) const {
     StepBatchStats stats;
     stats.deferred_requests = plan.deferred_requests;
+    if (!valid_plan(requests, plan)) {
+        std::unordered_set<chapter06_generation::Request*> failed;
+        for (const auto& item : requests) {
+            if (item.request != nullptr && !item.request->terminal() &&
+                failed.insert(item.request).second) {
+                item.request->mark_failed("invalid batch plan or duplicate request identity");
+                ++stats.terminal_requests;
+            }
+        }
+        return stats;
+    }
     std::vector<std::size_t> advanced_request_ids;
     std::set<std::size_t> batched_indices;
 
@@ -228,6 +350,7 @@ StepBatchStats ContinuousBatchScheduler::execute_plan(
         std::size_t committed_tokens = 0;
     };
     std::vector<BatchedPrefill> batched_prefills;
+    StepTransaction prefill_transaction(block_pool);
     if (batch_runner != nullptr && batch_runner->supports_prefill_batch() &&
         runtime.ready()) {
         std::set<std::size_t> request_ids;
@@ -254,11 +377,12 @@ StepBatchStats ContinuousBatchScheduler::execute_plan(
                 : block_pool->token_count(candidate.request_id);
             if (committed_tokens != 0 ||
                 (block_pool != nullptr &&
-                 !block_pool->reserve(candidate.request_id, candidate.token_count))) {
+                 !prefill_transaction.reserve(scheduled, committed_tokens, candidate.token_count))) {
                 ++stats.deferred_requests;
                 batched_indices.insert(candidate.scheduled_index);
                 continue;
             }
+            if (block_pool == nullptr) prefill_transaction.reserve(scheduled, 0, candidate.token_count);
             batched_prefills.push_back({&candidate, &scheduled, committed_tokens});
             batched_indices.insert(candidate.scheduled_index);
         }
@@ -273,12 +397,13 @@ StepBatchStats ContinuousBatchScheduler::execute_plan(
         prompts.reserve(batched_prefills.size());
         request_ids.reserve(batched_prefills.size());
         runtime_items.reserve(batched_prefills.size());
-        for (const BatchedPrefill& item : batched_prefills) {
+        for (std::size_t index = 0; index < batched_prefills.size(); ++index) {
+            const BatchedPrefill& item = batched_prefills[index];
             executors.push_back(item.scheduled->executor);
             prompts.push_back(item.scheduled->request->prompt());
             request_ids.push_back(item.candidate->request_id);
             runtime_items.push_back({
-                item.scheduled->request, item.scheduled->sampler});
+                prefill_transaction.staged(index), item.scheduled->sampler});
             ++stats.scheduled_requests;
             stats.scheduled_tokens += item.candidate->token_count;
             ++stats.prefill_requests;
@@ -286,17 +411,19 @@ StepBatchStats ContinuousBatchScheduler::execute_plan(
 
         std::vector<chapter06_generation::Logits> logits;
         std::string error;
-        const bool model_ok = batch_runner->prefill_batch(
-            executors, prompts, request_ids, &logits, &error);
-        const chapter06_generation::BatchDecodeResult committed = model_ok
-            ? runtime.commit_prefill_logits(runtime_items, logits)
-            : chapter06_generation::BatchDecodeResult{};
-        if (!model_ok || committed.tokens.size() != batched_prefills.size()) {
+        chapter06_generation::BatchDecodeResult committed;
+        bool published = false;
+        try {
+            if (batch_runner->prefill_batch(executors, prompts, request_ids, &logits, &error)) {
+                committed = runtime.commit_prefill_logits(runtime_items, logits);
+                published = committed.tokens.size() == batched_prefills.size() &&
+                    prefill_transaction.commit();
+            }
+        } catch (const std::exception& exception) { error = exception.what(); }
+        catch (...) { error = "unknown batch prefill exception"; }
+        if (!published) {
+            prefill_transaction.abort(error.empty() ? "batch prefill transaction failed" : error);
             for (const BatchedPrefill& item : batched_prefills) {
-                if (block_pool != nullptr) {
-                    block_pool->trim_to_tokens(
-                        item.candidate->request_id, item.committed_tokens);
-                }
                 if (!item.scheduled->request->terminal()) {
                     item.scheduled->request->mark_failed(
                         error.empty() ? "batch prefill executor failed" : error);
@@ -309,20 +436,11 @@ StepBatchStats ContinuousBatchScheduler::execute_plan(
             for (const chapter06_generation::BatchTokenResult& output :
                  committed.tokens) {
                 const BatchedPrefill& item = batched_prefills[output.batch_index];
-                if (block_pool != nullptr && !block_pool->commit_tokens(
-                        item.candidate->request_id,
-                        item.candidate->token_count)) {
-                    throw std::logic_error(
-                        "reserved batch prefill KV blocks cannot commit");
-                }
                 advanced_request_ids.push_back(item.candidate->request_id);
                 ++stats.advanced_requests;
                 stats.advanced_tokens += item.candidate->token_count;
                 ++stats.generated_tokens;
-                if (on_token) {
-                    on_token(
-                        item.candidate->request_id, output.token, output.step);
-                }
+                deliver_token(on_token, *item.scheduled, output.token, output.step);
                 if (item.scheduled->request->terminal()) {
                     ++stats.terminal_requests;
                 }
@@ -336,10 +454,11 @@ StepBatchStats ContinuousBatchScheduler::execute_plan(
         std::size_t committed_tokens = 0;
     };
     std::vector<BatchedDecode> batched;
+    StepTransaction decode_transaction(block_pool);
     if (batch_runner != nullptr) {
         for (const BatchCandidate& candidate : plan.candidates) {
             const ScheduledRequest& scheduled = requests[candidate.scheduled_index];
-            if (candidate.prefill || scheduled.request == nullptr ||
+            if (candidate.prefill || scheduled.request == nullptr || scheduled.request->terminal() ||
                 scheduled.executor == nullptr || scheduled.request->generated().empty()) {
                 continue;
             }
@@ -354,8 +473,8 @@ StepBatchStats ContinuousBatchScheduler::execute_plan(
                 batched_indices.insert(candidate.scheduled_index);
                 continue;
             }
-            if (block_pool != nullptr &&
-                !block_pool->reserve(candidate.request_id, committed_tokens + 1)) {
+            if (committed_tokens == std::numeric_limits<std::size_t>::max() ||
+                !decode_transaction.reserve(scheduled, committed_tokens, committed_tokens + 1)) {
                 ++stats.deferred_requests;
                 batched_indices.insert(candidate.scheduled_index);
                 continue;
@@ -407,24 +526,26 @@ StepBatchStats ContinuousBatchScheduler::execute_plan(
                     error = "decode batch contains duplicate request ID";
                 }
             }
-            runtime_items.push_back({item.scheduled->request, item.scheduled->sampler});
+            runtime_items.push_back({decode_transaction.staged(index), item.scheduled->sampler});
             ++stats.scheduled_requests;
             ++stats.scheduled_tokens;
             ++stats.decode_requests;
         }
 
         std::vector<chapter06_generation::Logits> logits;
-        const bool model_ok = input_ok && batch_runner->decode_batch(
-            executors, tokens, positions, request_ids, &logits, &error);
-        const chapter06_generation::BatchDecodeResult decoded = model_ok
-            ? runtime.commit_batch_logits(runtime_items, logits)
-            : chapter06_generation::BatchDecodeResult{};
-        if (!model_ok || decoded.tokens.size() != batched.size()) {
+        chapter06_generation::BatchDecodeResult decoded;
+        bool published = false;
+        try {
+            if (input_ok && batch_runner->decode_batch(
+                    executors, tokens, positions, request_ids, &logits, &error)) {
+                decoded = runtime.commit_batch_logits(runtime_items, logits);
+                published = decoded.tokens.size() == batched.size() && decode_transaction.commit();
+            }
+        } catch (const std::exception& exception) { error = exception.what(); }
+        catch (...) { error = "unknown batch decode exception"; }
+        if (!published) {
+            decode_transaction.abort(error.empty() ? "batch decode transaction failed" : error);
             for (const BatchedDecode& item : batched) {
-                if (block_pool != nullptr) {
-                    block_pool->trim_to_tokens(
-                        item.candidate->request_id, item.committed_tokens);
-                }
                 if (!item.scheduled->request->terminal()) {
                     item.scheduled->request->mark_failed(
                         error.empty() ? "batch executor failed" : error);
@@ -436,18 +557,11 @@ StepBatchStats ContinuousBatchScheduler::execute_plan(
             stats.tensor_batch_requests += batched.size();
             for (const chapter06_generation::BatchTokenResult& output : decoded.tokens) {
                 const BatchedDecode& item = batched[output.batch_index];
-                if (block_pool != nullptr && !block_pool->commit_tokens(
-                        item.candidate->request_id, item.committed_tokens + 1)) {
-                    throw std::logic_error("reserved batch KV blocks cannot commit");
-                }
                 advanced_request_ids.push_back(item.candidate->request_id);
                 ++stats.advanced_requests;
                 ++stats.advanced_tokens;
                 ++stats.generated_tokens;
-                if (on_token) {
-                    on_token(
-                        item.candidate->request_id, output.token, output.step);
-                }
+                deliver_token(on_token, *item.scheduled, output.token, output.step);
                 if (item.scheduled->request->terminal()) ++stats.terminal_requests;
             }
         }
@@ -456,17 +570,18 @@ StepBatchStats ContinuousBatchScheduler::execute_plan(
     for (const BatchCandidate& candidate : plan.candidates) {
         if (batched_indices.count(candidate.scheduled_index) > 0) continue;
         const ScheduledRequest& scheduled = requests[candidate.scheduled_index];
-        chapter06_generation::Request& request = *scheduled.request;
-        const std::size_t before = request.generated_size();
-        const std::size_t prefill_before = request.prefill_offset();
+        if (scheduled.request->terminal()) continue;
+        StepTransaction transaction(block_pool);
+        const chapter06_generation::Request& original = *scheduled.request;
+        const std::size_t before = original.generated_size();
+        const std::size_t prefill_before = original.prefill_offset();
         const std::size_t committed_tokens = block_pool == nullptr
             ? 0
             : block_pool->token_count(candidate.request_id);
-        if (block_pool != nullptr &&
-            (candidate.token_count >
+        if (candidate.token_count >
                  std::numeric_limits<std::size_t>::max() - committed_tokens ||
-             !block_pool->reserve(
-                 candidate.request_id, committed_tokens + candidate.token_count))) {
+             !transaction.reserve(scheduled, committed_tokens,
+                                  committed_tokens + candidate.token_count)) {
             ++stats.deferred_requests;
             continue;
         }
@@ -476,40 +591,38 @@ StepBatchStats ContinuousBatchScheduler::execute_plan(
         if (candidate.prefill) ++stats.prefill_requests;
         else ++stats.decode_requests;
 
-        if (scheduled.executor != nullptr && candidate.prefill) {
-            runtime.prefill_chunk(
-                request, *scheduled.sampler, *scheduled.executor, candidate.token_count);
-        } else if (scheduled.executor != nullptr) {
-            runtime.decode_one(request, *scheduled.sampler, *scheduled.executor);
-        } else if (candidate.prefill) {
-            if (runtime.prefill(request) > 0) runtime.decode_one(request, *scheduled.sampler);
-        } else {
-            runtime.decode_one(request, *scheduled.sampler);
+        chapter06_generation::Request& staged = *transaction.staged(0);
+        bool advanced = false;
+        try {
+            if (scheduled.executor != nullptr && candidate.prefill) {
+                runtime.prefill_chunk(
+                    staged, *scheduled.sampler, *scheduled.executor, candidate.token_count);
+            } else if (scheduled.executor != nullptr) {
+                runtime.decode_one(staged, *scheduled.sampler, *scheduled.executor);
+            } else if (candidate.prefill) {
+                if (runtime.prefill(staged) > 0) runtime.decode_one(staged, *scheduled.sampler);
+            } else {
+                runtime.decode_one(staged, *scheduled.sampler);
+            }
+            advanced = staged.generated_size() > before || staged.prefill_offset() > prefill_before;
+            if (!advanced) transaction.keep_previous_tokens(0);
+            if (!transaction.commit()) throw std::runtime_error("KV transaction commit failed");
+        } catch (const std::exception& exception) {
+            transaction.abort(exception.what());
+            advanced = false;
+        } catch (...) {
+            transaction.abort("unknown executor exception");
+            advanced = false;
         }
-
-        const bool advanced = request.generated_size() > before ||
-            request.prefill_offset() > prefill_before;
+        const auto& request = *scheduled.request;
         if (advanced) {
             advanced_request_ids.push_back(candidate.request_id);
             ++stats.advanced_requests;
             stats.advanced_tokens += candidate.token_count;
         }
-        if (block_pool != nullptr) {
-            if (advanced) {
-                if (!block_pool->commit_tokens(
-                        candidate.request_id,
-                        committed_tokens + candidate.token_count)) {
-                    throw std::logic_error("reserved KV blocks cannot commit token count");
-                }
-            } else {
-                block_pool->trim_to_tokens(candidate.request_id, committed_tokens);
-            }
-        }
         if (request.generated_size() > before) {
             ++stats.generated_tokens;
-            if (on_token) {
-                on_token(candidate.request_id, request.generated().back(), before);
-            }
+            deliver_token(on_token, scheduled, request.generated().back(), before);
         }
         if (request.terminal()) ++stats.terminal_requests;
     }
@@ -550,6 +663,10 @@ bool build_decode_executor_batch_input(
             return fail("batch candidate index exceeds scheduled requests");
         }
         const ScheduledRequest& scheduled = requests[candidate.scheduled_index];
+        if (candidate.request != scheduled.request || candidate.request_id != scheduled.request_id ||
+            candidate.token_count != 1) {
+            return fail("decode candidate identity or token count differs from scheduled request");
+        }
         if (scheduled.request == nullptr || scheduled.executor == nullptr ||
             scheduled.request->terminal() || !scheduled.request->prefilled() ||
             scheduled.request->generated().empty()) {

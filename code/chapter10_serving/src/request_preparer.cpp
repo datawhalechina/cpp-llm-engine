@@ -21,11 +21,14 @@ struct CompletionRequestCollector::Impl final {
     Impl(
         CompletionBatchPreparer prepare_batch,
         std::size_t batch_size,
-        std::chrono::microseconds window)
+        std::chrono::microseconds window,
+        std::size_t request_limit,
+        std::size_t byte_limit)
         : preparer(std::move(prepare_batch)),
           max_batch_size(batch_size),
-          collect_window(window) {
-        if (!preparer || max_batch_size == 0) {
+          collect_window(window), max_inflight_requests(request_limit),
+          max_inflight_body_bytes(byte_limit) {
+        if (!preparer || max_batch_size == 0 || request_limit == 0 || byte_limit == 0) {
             throw std::invalid_argument(
                 "completion collector requires a preparer and positive batch size");
         }
@@ -85,6 +88,11 @@ struct CompletionRequestCollector::Impl final {
                     statistics.max_batch_size, batch.size());
             }
             for (std::size_t index = 0; index < batch.size(); ++index) {
+                {
+                    const std::lock_guard<std::mutex> lock(mutex);
+                    --statistics.inflight_requests;
+                    statistics.inflight_body_bytes -= batch[index]->request.body.size();
+                }
                 batch[index]->completion.set_value(std::move(results[index]));
             }
         }
@@ -93,6 +101,8 @@ struct CompletionRequestCollector::Impl final {
     CompletionBatchPreparer preparer;
     std::size_t max_batch_size = 0;
     std::chrono::microseconds collect_window{0};
+    std::size_t max_inflight_requests;
+    std::size_t max_inflight_body_bytes;
     mutable std::mutex mutex;
     std::condition_variable changed;
     std::deque<std::unique_ptr<Job>> pending;
@@ -104,16 +114,18 @@ struct CompletionRequestCollector::Impl final {
 CompletionRequestCollector::CompletionRequestCollector(
     CompletionBatchPreparer preparer,
     std::size_t max_batch_size,
-    std::chrono::microseconds collect_window)
+    std::chrono::microseconds collect_window,
+    std::size_t max_inflight_requests,
+    std::size_t max_inflight_body_bytes)
     : impl_(std::make_unique<Impl>(
-          std::move(preparer), max_batch_size, collect_window)) {}
+          std::move(preparer), max_batch_size, collect_window,
+          max_inflight_requests, max_inflight_body_bytes)) {}
 
 CompletionRequestCollector::~CompletionRequestCollector() = default;
 
 CompletionPreparationResult CompletionRequestCollector::prepare(
     const HttpRequest& request) {
     auto job = std::make_unique<Impl::Job>();
-    job->request = request;
     std::future<CompletionPreparationResult> result =
         job->completion.get_future();
     {
@@ -125,6 +137,15 @@ CompletionPreparationResult CompletionRequestCollector::prepare(
                 "completion collector is stopping",
             };
         }
+        if (impl_->statistics.inflight_requests >= impl_->max_inflight_requests ||
+            request.body.size() > impl_->max_inflight_body_bytes -
+                impl_->statistics.inflight_body_bytes) {
+            ++impl_->statistics.rejected_requests;
+            return {CompletionPrepareStatus::queue_full, {}, "preparation capacity exceeded"};
+        }
+        job->request = request;
+        ++impl_->statistics.inflight_requests;
+        impl_->statistics.inflight_body_bytes += request.body.size();
         impl_->pending.push_back(std::move(job));
     }
     impl_->changed.notify_one();
