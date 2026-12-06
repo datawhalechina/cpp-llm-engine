@@ -35,6 +35,7 @@ enum class AdmissionStatus {
     queue_full,
     duplicate_id,
     invalid_request,
+    executor_unavailable,
 };
 
 struct AdmissionResult {
@@ -73,6 +74,8 @@ struct ServiceMetrics {
     std::size_t cancelled_total = 0;
     std::size_t timed_out_total = 0;
     std::size_t failed_total = 0;
+    std::size_t rejected_total = 0;
+    std::size_t cleanup_errors_total = 0;
     std::size_t released_total = 0;
     std::size_t generated_tokens_total = 0;
     std::size_t peak_inflight = 0;
@@ -118,6 +121,7 @@ public:
     std::size_t running_size() const;
     std::size_t inflight_size() const;
     const ServiceMetrics& metrics() const;
+    bool healthy() const;
 
 private:
     struct Entry {
@@ -150,6 +154,9 @@ private:
     const chapter06_generation::ExecutorBatchRunner* batch_runner_ = nullptr;
     std::size_t next_enqueue_sequence_ = 0;
     ServiceMetrics metrics_;
+    bool healthy_ = true;
+    // Failed releases retain executor ownership until the service is destroyed.
+    std::vector<std::shared_ptr<chapter06_generation::RequestModelExecutor>> quarantined_;
 };
 
 }  // namespace chapter10_serving

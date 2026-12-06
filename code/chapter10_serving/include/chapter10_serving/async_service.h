@@ -64,14 +64,23 @@ struct AsyncFailureDiagnostic {
 };
 
 struct AsyncServiceSnapshot {
+    bool healthy = true;
     ServiceMetrics metrics;
     DispatchStats dispatch;
     std::size_t submission_batches = 0;
     std::size_t max_submission_batch_size = 0;
     std::size_t waiting = 0;
     std::size_t running = 0;
+    // 尚在入口提交缓冲、未由服务线程办理准入的请求。
+    std::size_t queued_submissions = 0;
+    std::size_t submission_rejections = 0;
     // 服务端只保留最近一次失败，HTTP 响应仍使用通用错误。
     std::optional<AsyncFailureDiagnostic> last_failure;
+};
+
+struct SubmissionLimits {
+    std::size_t max_requests = 64;
+    std::size_t max_prompt_tokens = 65536;
 };
 
 class AsyncServiceLoop final {
@@ -83,7 +92,8 @@ public:
         std::size_t max_batch_tokens = 1024,
         std::size_t max_prefill_chunk_tokens = 0,
         std::chrono::microseconds submission_collect_window =
-            std::chrono::microseconds(0));
+            std::chrono::microseconds(0),
+        SubmissionLimits limits = {});
     ~AsyncServiceLoop();
 
     AsyncServiceLoop(const AsyncServiceLoop&) = delete;
@@ -96,6 +106,8 @@ public:
         int priority = 0);
     void cancel(std::size_t request_id);
     void timeout(std::size_t request_id);
+    void cancel(const AsyncRequestHandle& handle);
+    void timeout(const AsyncRequestHandle& handle);
     AsyncServiceSnapshot snapshot() const;
 
 private:

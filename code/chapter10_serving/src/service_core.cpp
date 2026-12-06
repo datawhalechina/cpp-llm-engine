@@ -40,6 +40,8 @@ ServiceCore::ServiceCore(
         throw std::invalid_argument("service capacity must be positive and ordered");
     }
     if (!now_) now_ = [] { return ServiceClock::now(); };
+    running_.reserve(max_running_);
+    quarantined_.reserve(max_inflight_);
 }
 
 bool ServiceCore::contains(std::size_t request_id) const {
@@ -67,6 +69,7 @@ AdmissionResult ServiceCore::admit(
     const chapter06_generation::Sampler& sampler,
     std::shared_ptr<chapter06_generation::RequestModelExecutor> executor,
     int priority) {
+    if (!healthy_) return {AdmissionStatus::executor_unavailable};
     if (contains(request_id)) {
         ++metrics_.duplicate_total;
         return {AdmissionStatus::duplicate_id};
@@ -80,27 +83,32 @@ AdmissionResult ServiceCore::admit(
         return {AdmissionStatus::queue_full};
     }
     std::string bind_error;
-    if (executor != nullptr && batch_runner_ != nullptr &&
-        !batch_runner_->bind_request(executor, request_id, &bind_error)) {
-        request.mark_failed(bind_error.empty() ? "executor request binding failed" : bind_error);
+    std::size_t estimated_cached_prefix = 0;
+    try {
+        if (executor != nullptr && batch_runner_ != nullptr &&
+            !batch_runner_->bind_request(executor, request_id, &bind_error)) {
+            request.mark_failed(bind_error.empty() ? "executor request binding failed" : bind_error);
+            ++metrics_.invalid_total;
+            return {AdmissionStatus::invalid_request};
+        }
+        estimated_cached_prefix = executor != nullptr && batch_runner_ != nullptr
+            ? batch_runner_->estimate_cached_prefix(request) : 0;
+        waiting_.push_back({
+            request_id, &request, &sampler, executor, priority,
+            next_enqueue_sequence_++, estimated_cached_prefix, now_(), false, false});
+    } catch (...) {
+        request.mark_failed("executor admission callback threw an exception");
+        if (executor != nullptr && batch_runner_ != nullptr) {
+            try { batch_runner_->release_request(request_id); }
+            catch (...) {
+                healthy_ = false;
+                ++metrics_.cleanup_errors_total;
+                quarantined_.push_back(executor);
+            }
+        }
         ++metrics_.invalid_total;
-        return {AdmissionStatus::invalid_request};
+        return {AdmissionStatus::executor_unavailable};
     }
-    const std::size_t estimated_cached_prefix =
-        executor != nullptr && batch_runner_ != nullptr
-        ? batch_runner_->estimate_cached_prefix(request)
-        : 0;
-    waiting_.push_back({
-        request_id,
-        &request,
-        &sampler,
-        std::move(executor),
-        priority,
-        next_enqueue_sequence_++,
-        estimated_cached_prefix,
-        now_(),
-        false,
-        false});
     ++metrics_.accepted_total;
     metrics_.peak_inflight = std::max(metrics_.peak_inflight, inflight_size());
     return {AdmissionStatus::accepted};
@@ -142,7 +150,6 @@ void ServiceCore::promote_waiting() {
             !batch_runner_->adopt_cached_prefix(
                 next->executor, next->request_id, *next->request,
                 &adoption_error)) {
-            batch_runner_->release_request(next->request_id);
             next->request->mark_failed(
                 adoption_error.empty()
                 ? "cached prefix adoption failed"
@@ -164,6 +171,7 @@ DispatchStats ServiceCore::dispatch_step(
     std::size_t max_batch_tokens,
     const chapter06_generation::TokenStreamCallback& on_token,
     std::size_t max_prefill_chunk_tokens) {
+    if (!healthy_) throw std::runtime_error("service requires recovery after resource release failure");
     const std::size_t running_before = running_.size();
     promote_waiting();
 
@@ -227,6 +235,7 @@ DispatchStats ServiceCore::dispatch_parallel_requests(
     const chapter06_generation::Runtime& runtime,
     std::size_t worker_count,
     const ParallelRequestCallback& on_request) {
+    if (!healthy_) throw std::runtime_error("service requires recovery after resource release failure");
     if (block_pool_ != nullptr) {
         throw std::logic_error(
             "request workers do not implement block-aware step execution");
@@ -276,6 +285,9 @@ void ServiceCore::account_terminal(const chapter06_generation::Request& request)
     else if (request.cancelled()) ++metrics_.cancelled_total;
     else if (request.timed_out()) ++metrics_.timed_out_total;
     else if (request.failed()) ++metrics_.failed_total;
+    else if (request.phase() == chapter06_generation::RequestPhase::Rejected) {
+        ++metrics_.rejected_total;
+    }
 }
 
 std::size_t ServiceCore::release_terminal() {
@@ -288,11 +300,23 @@ std::size_t ServiceCore::release_terminal() {
                     if (entry.request == nullptr || !entry.request->terminal()) return false;
                     observe_completion(entry, now_());
                     if (batch_runner_ != nullptr) {
-                        batch_runner_->publish_cached_prefix(
-                            entry.request_id, *entry.request);
-                        batch_runner_->release_request(entry.request_id);
-                    } else if (block_pool_ != nullptr) {
-                        block_pool_->release(entry.request_id);
+                        try {
+                            batch_runner_->publish_cached_prefix(
+                                entry.request_id, *entry.request);
+                        } catch (...) {
+                            ++metrics_.cleanup_errors_total;
+                        }
+                    }
+                    try {
+                        if (batch_runner_ != nullptr) {
+                            batch_runner_->release_request(entry.request_id);
+                        } else if (block_pool_ != nullptr) {
+                            block_pool_->release(entry.request_id);
+                        }
+                    } catch (...) {
+                        ++metrics_.cleanup_errors_total;
+                        healthy_ = false;
+                        quarantined_.push_back(entry.executor);
                     }
                     entry.request->history().clear();
                     priority_policy_.forget(entry.request_id);
@@ -314,6 +338,7 @@ std::size_t ServiceCore::inflight_size() const {
     return waiting_.size() + running_.size();
 }
 const ServiceMetrics& ServiceCore::metrics() const { return metrics_; }
+bool ServiceCore::healthy() const { return healthy_; }
 
 void ServiceCore::observe_token(Entry& entry, ServiceClock::time_point observed_at) {
     if (entry.first_token_observed) return;

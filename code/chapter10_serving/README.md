@@ -13,14 +13,36 @@
 | 调用阶段 | 主要对象 | 所有权与失败处理 |
 | --- | --- | --- |
 | 网络接入 | `CppHttplibServer`、`ResponseWriter` | Transport 拥有连接；断连或写回失败转换为取消 |
-| 协议映射 | `HttpAdapter` | Adapter 持有 Request，终态释放后才销毁 |
+| 同步协议映射 | `HttpAdapter` | Adapter 持有 Request，服务条目释放后销毁 |
+| 异步协议映射 | `AsyncServiceLoop`、`AsyncRequestHandle` | 循环持有 Request/Executor；句柄保留输出和终态，网络线程继续排空事件 |
 | 生命周期 | `ServiceCore` | 准入时绑定和估算，提升时采用缓存前缀，统一统计并释放资源 |
 | 调度执行 | Chapter08 Scheduler、Executor | 每步提交候选；失败写入 Request 终态 |
 | 缓存发布与回收 | Chapter07 cache transaction、Engine Factory | 终态先发布可复用块，再释放请求引用 |
 
-异步入口允许多个 HTTP Completion/SSE 先进入等待队列，再由同一个 Chapter08 调度步选择。`AsyncRequestHandle` 分别保存词元事件和终态，网络线程不直接修改 `ServiceCore`。`AsyncServiceLoop` 的可选提交收集窗口会在服务空闲时短暂等待同批请求；默认值为零，模型入口可用数毫秒延迟换取更稳定的组批机会。`RequestWorkerPool` 验证独立上下文的 CPU 线程重叠；Chapter08 张量组批验证一次模型调用处理多请求。异步接入、工作线程和模型数据面是三个不同层次。
+异步入口允许多个 HTTP Completion/SSE 先写入提交缓冲，再由服务线程准入到等待队列，最后由 Chapter08 调度步选择。`AsyncRequestHandle` 分别保存词元事件和终态，网络线程不直接修改 `ServiceCore`。`AsyncServiceLoop` 的可选提交收集窗口会在服务空闲时短暂等待同批请求；默认值为零，模型入口可用数毫秒延迟换取更稳定的组批机会。`RequestWorkerPool` 验证独立上下文的 CPU 线程重叠；Chapter08 张量组批验证一次模型调用处理多请求。异步接入、工作线程和模型数据面是三个不同层次。
+
+`AsyncServiceSnapshot::queued_submissions` 在快照锁内读取入口提交缓冲的当前长度；`waiting/running` 与服务计数沿用最近一次服务步发布的结果，读取时应区分这两个观测时点。`chapter10_async_service_test` 在模型执行被条件变量暂停时提交另一个请求，检查提交缓冲可独立观察，恢复后准入和释放均完成。观测字段不改变队列处理顺序或调度策略。
 
 `AsyncServiceSnapshot::last_failure` 只保留最近收集的一条失败请求 ID 与底层原因；工作线程在终态回收时更新，再通过快照锁发布。它独立于指标和 HTTP/SSE 响应，成功请求不会覆盖失败记录。`chapter10_async_service_test` 注入预填充失败、解码失败和执行异常，验证原因可在执行器释放后读取、终态计数守恒、后续请求可继续执行，并确认内部原因不进入客户端响应。
+
+### 请求身份、额度与异常
+
+取消与超时优先使用 `cancel(handle)` / `timeout(handle)`。控制消息携带该次请求的共享状态身份；复用相同数字 ID 的新请求不会接收旧消息。数字 ID 重载在调用时捕获当前身份，适合控制服务此刻登记的请求。
+
+| 限制 | 默认值 | 覆盖范围 |
+| --- | --- | --- |
+| `SubmissionLimits::max_requests/max_prompt_tokens` | 64 个请求 / 65536 个提示词词元 | 异步提交到准入交接之间的积压，超限返回 `queue_full` |
+| Collector `max_inflight_requests/max_inflight_body_bytes` | 64 个请求 / 64 MiB 原始请求体 | 等待及正在准备的输入；拒绝发生在复制请求体和调用准备器之前 |
+| `ServiceCore::max_inflight/max_running` | 构造时指定 | 已准入的请求总量和运行槽 |
+| cpp-httplib 请求体 / 写回队列 | 16 MiB / 16 个词元事件 | 单个 HTTP 载荷与网络交付缓冲；写回队列满时等待消费者 |
+
+这些额度分别限制不同阶段，并非进程总内存上限。模型权重、解码后的像素和设备工作区仍由模型入口配置。收集窗口控制等待时间，批次上限控制一次准备的请求数，两者都不代替容量限制。
+
+准入回调异常返回服务不可用；缓存采用失败在统一终态路径中释放一次。单步没有任何可执行请求时，先判断是否有终态请求可以回收：有则释放后重试，给等待请求让出运行槽；没有则明确失败，避免不可容纳的非分块 Prompt 无限等待。Runtime 拒绝已经准入的请求时，计入 `rejected_total`，与准入前的拒绝分开。
+
+缓存发布失败仍尝试释放请求引用；释放回调抛异常时，服务增加 `cleanup_errors_total`、保留执行器并拒绝新准入，等待应用重建服务。`released_total` 表示服务条目移除，确认资源正常归还还要检查服务健康状态和清理错误计数。该处理隔离异常，不承诺修复一个已经破坏自身状态的后端。
+
+真实 SSE 写回先完成响应头握手，再交给 cpp-httplib 提交响应头。准备和准入失败保留 JSON 状态码；响应头发出后的模型错误使用结束事件。实际网络写失败映射为断连；`Backpressure` 返回值另由模拟 Writer 测试，当前真实传输使用有界等待队列。
 
 ## 阅读顺序与资产
 
@@ -58,6 +80,8 @@ bash code/chapter10_serving/scripts/run.sh
 ```bash
 npm run test:fault-injection
 ```
+
+专项门也运行异步循环和准备器测试，覆盖绑定/估算/发布/释放回调异常、不可调度输入、旧请求控制消息、两阶段入口额度和准备结果校验。六组默认测试各有 60 秒上限，用于及时暴露等待无法完成的回归。
 
 可选 socket 闭环使用：
 
@@ -131,4 +155,4 @@ bash code/multimodal/scripts/run_cuda_smolvlm_context.sh \
 
 ## 扩展入口
 
-`ServiceCore` 已接通 Chapter08 优先级策略、异步请求事件循环、真实解码张量组批和分页 K/V 数据。当前背压会取消并释放请求；后续可以增加自动截止时间和异步写出器暂停/恢复。真实多请求预填充张量组批仍属于 Chapter08 数据面能力，需要由调度计划和批执行器共同实现。
+`ServiceCore` 已接通 Chapter08 优先级策略、异步服务循环、真实预填充/解码组批和分页 K/V 数据。模型批量执行由 Chapter08 调度计划和批执行器完成，服务层维护请求生命周期。模拟 Writer 的背压结果触发取消，真实传输的有界队列采用等待策略；后续可增加自动截止时间与模型执行的暂停/恢复协议。

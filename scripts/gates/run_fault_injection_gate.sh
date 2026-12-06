@@ -15,14 +15,14 @@ bash "${quality_gate}" \
     code/chapter08_scheduling \
     '^chapter08_cache_transaction_test$'
 
-echo "[fault-injection] paged payload release retry"
+echo "[fault-injection] paged allocation and prefix cleanup retry"
 bash "${quality_gate}" \
     code/chapter07_kv_cache \
-    '^chapter07_block_pool_test$'
+    '^(chapter07_block_pool_test|chapter07_radix_prefix_cache_test)$'
 
 echo "[fault-injection] serving terminal release"
 bash "${quality_gate}" \
     code/chapter10_serving \
-    '^(chapter10_terminal_release_test|chapter10_http_contract_test)$'
+    '^(chapter10_terminal_release_test|chapter10_http_contract_test|chapter10_async_service_test|chapter10_request_preparer_test)$'
 
 echo "[fault-injection] passed"

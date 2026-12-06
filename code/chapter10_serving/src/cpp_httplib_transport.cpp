@@ -6,6 +6,11 @@
 #include <httplib.h>
 
 #include <mutex>
+#include <condition_variable>
+#include <cctype>
+#include <deque>
+#include <memory>
+#include <thread>
 #include <utility>
 
 namespace chapter10_serving {
@@ -13,8 +18,20 @@ namespace chapter10_serving {
 namespace {
 
 bool is_stream_request(const httplib::Request& request) {
-    return request.body.find("\"stream\":true") != std::string::npos ||
-           request.body.find("\"stream\": true") != std::string::npos;
+    const auto key = request.body.find("\"stream\"");
+    if (key == std::string::npos) return false;
+    std::size_t pos = key + 8;
+    const auto skip_space = [&] {
+        while (pos < request.body.size() &&
+               std::isspace(static_cast<unsigned char>(request.body[pos]))) ++pos;
+    };
+    skip_space();
+    if (pos == request.body.size() || request.body[pos++] != ':') return false;
+    skip_space();
+    if (request.body.compare(pos, 4, "true") != 0) return false;
+    pos += 4;
+    skip_space();
+    return pos < request.body.size() && (request.body[pos] == ',' || request.body[pos] == '}');
 }
 
 HttpRequest to_http_request(const httplib::Request& request) {
@@ -26,33 +43,102 @@ void write_response(const HttpResponse& response, httplib::Response& target) {
     target.set_content(response.body, response.content_type);
 }
 
+// The header handshake precedes httplib's header commit. Only event delivery
+// runs inside its content provider; a bounded queue connects the two threads.
 class HttplibResponseWriter final : public ResponseWriter {
 public:
-    explicit HttplibResponseWriter(httplib::DataSink& sink) : sink_(sink) {}
+    ~HttplibResponseWriter() override {
+        close();
+        if (worker_.joinable()) worker_.join();
+    }
 
-    bool write_headers(const ResponseHead&) override { return connected_; }
+    void start(HttpAdapter& adapter, std::mutex& adapter_mutex, HttpRequest request) {
+        worker_ = std::thread([this, &adapter, &adapter_mutex, request = std::move(request)] {
+            HttpResponse result;
+            try {
+                std::unique_lock<std::mutex> lock(adapter_mutex, std::defer_lock);
+                if (!adapter.asynchronous()) lock.lock();
+                result = adapter.handle_stream(request, *this);
+            } catch (...) {
+                result = {500, "application/json", "{\"error\":\"stream_failed\"}"};
+            }
+            {
+                const std::lock_guard<std::mutex> lock(mutex_);
+                response_ = std::move(result);
+                done_ = true;
+            }
+            changed_.notify_all();
+        });
+    }
+
+    bool wait_headers(HttpResponse* response) {
+        std::unique_lock<std::mutex> lock(mutex_);
+        changed_.wait(lock, [&] { return headers_ || done_; });
+        if (!headers_) { *response = response_; return false; }
+        *response = {head_.status_code, head_.content_type, {}};
+        return true;
+    }
+
+    bool write_headers(const ResponseHead& head) override {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        head_ = head;
+        headers_ = true;
+        changed_.notify_all();
+        return connected_;
+    }
 
     WriteResult write_event(std::string_view event) override {
+        std::unique_lock<std::mutex> lock(mutex_);
+        changed_.wait(lock, [&] { return !connected_ || events_.size() < 16; });
         if (!connected_) return WriteResult::client_closed;
-        if (!sink_.write(event.data(), event.size())) {
-            connected_ = false;
-            return WriteResult::client_closed;
-        }
+        events_.emplace_back(event);
+        changed_.notify_all();
         return WriteResult::ok;
     }
 
     void finish() override {
-        if (finished_) return;
-        sink_.done();
+        const std::lock_guard<std::mutex> lock(mutex_);
         finished_ = true;
+        changed_.notify_all();
     }
 
-    bool client_connected() const override { return connected_; }
+    bool client_connected() const override {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        return connected_;
+    }
+
+    bool deliver(httplib::DataSink& sink) {
+        for (;;) {
+            std::string event;
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                changed_.wait(lock, [&] { return !connected_ || !events_.empty() || finished_ || done_; });
+                if (!connected_) return false;
+                if (events_.empty()) { lock.unlock(); sink.done(); return true; }
+                event = std::move(events_.front());
+                events_.pop_front();
+            }
+            changed_.notify_all();
+            if (!sink.write(event.data(), event.size())) { close(); return false; }
+        }
+    }
+
+    void close() {
+        { const std::lock_guard<std::mutex> lock(mutex_); connected_ = false; }
+        changed_.notify_all();
+    }
 
 private:
-    httplib::DataSink& sink_;
+    mutable std::mutex mutex_;
+    std::condition_variable changed_;
+    std::deque<std::string> events_;
+    ResponseHead head_;
+    HttpResponse response_;
+    bool headers_ = false;
+    bool done_ = false;
     bool connected_ = true;
     bool finished_ = false;
+    std::thread worker_;
 };
 
 }  // namespace
@@ -64,8 +150,9 @@ CppHttplibServer::CppHttplibServer(
     : adapter_(adapter), bind_address_(std::move(bind_address)), port_(port) {}
 
 int CppHttplibServer::listen() {
-    httplib::Server server;
     std::mutex adapter_mutex;
+    httplib::Server server;
+    server.set_payload_max_length(16 * 1024 * 1024);
     server.Get("/health", [&](const httplib::Request& request, httplib::Response& response) {
         std::unique_lock<std::mutex> lock(adapter_mutex, std::defer_lock);
         if (!adapter_.asynchronous()) lock.lock();
@@ -86,18 +173,17 @@ int CppHttplibServer::listen() {
                 write_response(adapter_.handle(http_request), response);
                 return;
             }
-            response.set_chunked_content_provider(
-                "text/event-stream",
-                [this, &adapter_mutex, http_request](
-                    std::size_t,
-                    httplib::DataSink& sink) mutable {
-                    std::unique_lock<std::mutex> lock(adapter_mutex, std::defer_lock);
-                    if (!adapter_.asynchronous()) lock.lock();
-                    HttplibResponseWriter writer(sink);
-                    (void)adapter_.handle_stream(http_request, writer);
-                    writer.finish();
-                    return true;
-                });
+            auto writer = std::make_shared<HttplibResponseWriter>();
+            writer->start(adapter_, adapter_mutex, http_request);
+            HttpResponse initial;
+            if (!writer->wait_headers(&initial)) {
+                write_response(initial, response);
+                return;
+            }
+            response.status = initial.status_code;
+            response.set_chunked_content_provider(initial.content_type,
+                [writer](std::size_t, httplib::DataSink& sink) { return writer->deliver(sink); },
+                [writer](bool) { writer->close(); });
         });
     return server.listen(bind_address_, port_) ? 0 : 1;
 }
