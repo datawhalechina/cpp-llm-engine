@@ -12,6 +12,19 @@
 | `QuantizedLinearPolicy` | quantization method/backend dispatch | dtype、硬件和 shape 怎样选择实现 |
 | Decoder/ServiceCore 正确性与性能对照 | engine accuracy/performance regression | 优化是否同时守住输出与性能 |
 
+## 四个框架怎样选择量化执行
+
+下表按 2026-12-05 的官方文档与公开源码核对，比较格式与执行路径的连接方式。运行时支持取决于模型、设备和框架版本；这里不作跨框架速度排名。
+
+| 框架与来源 | 怎样实现 | 对应本章的学习问题 |
+| --- | --- | --- |
+| [vLLM 量化设计](https://docs.vllm.ai/en/latest/features/quantization/) | 量化配置为 Linear/MoE 选择量化方法，再按格式与硬件选择计算后端 | GGUF 格式解码、`QuantizedLinearPolicy` 与计算核选择为什么要分开 |
+| [SGLang 量化配置](https://docs.sglang.io/docs/advanced_features/quantization) | 区分量化方法、FP8/FP4 GEMM 后端和 MoE 后端；部分组合提供自动选择与显式覆盖 | 同一种低精度格式为什么仍有多种计算路径，选项如何进入实验记录 |
+| [TensorRT-LLM 量化](https://nvidia.github.io/TensorRT-LLM/features/quantization.html) | 可用 ModelOpt 离线量化生成模型资产，再由设备运行时执行；权重/激活精度与 K/V 精度分别配置 | 校准、资产格式和运行时计算核分别属于哪一层 |
+| [DeepInfer 配置检查](https://github.com/deepseek-ai/DeepInfer/blob/main/deepinfer/hugging_face/config.py) | 当前 HF 接入检查 FP8 量化方法、FP4 专家、动态激活与块缩放配置，绑定受支持的模型布局 | 模型资产和硬件计算核强耦合时，为什么应在加载时拒绝不匹配配置 |
+
+教程的 GGUF Q4_K/Q5_K 等块格式与 FP8/FP4 是不同表示，不能只凭位宽互换。权重量化与激活量化在本章讨论，动态历史状态的量化继续看 [Chapter07 的 K/V 量化](../chapter07_kv_cache/next/06_production_extensions.md#kv-cache-量化改变什么)。
+
 ## 教学实现与生产实现
 
 | 本章可验证对象 | 生产系统常见能力 | 增加它解决什么问题 |
