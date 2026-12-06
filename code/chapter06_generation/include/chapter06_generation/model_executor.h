@@ -85,7 +85,8 @@ public:
     }
 
     // 成功时每个执行器恰好推进一个位置，并返回同顺序 logits。
-    // 失败时实现负责恢复全部模型 Context；Scheduler 只能回滚 Request 和外部 K/V 资源。
+    // 返回 false 时实现负责恢复模型 Context。抛异常或成功后的采样/提交失败
+    // 会终止整组请求；调用方释放 Context，Scheduler 只清理外部 K/V 和暂存结果。
     virtual bool decode_batch(
         const std::vector<std::shared_ptr<RequestModelExecutor>>& executors,
         const TokenSequence& tokens,

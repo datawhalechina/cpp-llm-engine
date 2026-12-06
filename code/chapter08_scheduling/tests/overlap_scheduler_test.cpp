@@ -170,5 +170,62 @@ int main() {
         CPP_LLM_CHECK(suite, executor->prefill_calls == 0);
     });
 
+    suite.run("executor sampler cache and policy replacements invalidate plans", [&] {
+        for (int replacement = 0; replacement < 4; ++replacement) {
+            Runtime runtime;
+            GreedySampler sampler, other_sampler;
+            Request request({1});
+            auto executor = std::make_shared<testing::FixedTokenExecutor>(4);
+            std::vector<ScheduledRequest> requests{{1, &request, &sampler, executor}};
+            chapter07_kv_cache::KvBlockPool pool(4, 1), other_pool(4, 1);
+            PriorityAgingPolicy policy, other_policy;
+            OverlapScheduler overlap;
+            auto prepared = overlap.prepare(requests, 1, 0, &pool, 0, &policy);
+            if (replacement == 0) requests[0].executor = std::make_shared<testing::FixedTokenExecutor>(6);
+            if (replacement == 1) requests[0].sampler = &other_sampler;
+            const auto result = overlap.dispatch(runtime, requests, prepared, {},
+                replacement == 2 ? &other_pool : &pool,
+                replacement == 3 ? &other_policy : &policy);
+            CPP_LLM_CHECK(suite, result.status == OverlapDispatchStatus::Stale);
+            CPP_LLM_CHECK_EQ(suite, executor->prefill_calls, 0U);
+            CPP_LLM_CHECK_EQ(suite, request.generated_size(), 0U);
+        }
+    });
+
+    suite.run("release and rebind invalidates a plan even when physical blocks repeat", [&] {
+        Runtime runtime;
+        GreedySampler sampler;
+        Request request({1});
+        auto executor = std::make_shared<testing::FixedTokenExecutor>(4);
+        const std::vector<ScheduledRequest> requests{{1, &request, &sampler, executor}};
+        chapter07_kv_cache::KvBlockPool pool(2, 1);
+        CPP_LLM_REQUIRE(suite, pool.reserve(1, 1));
+        const auto blocks = pool.physical_blocks(1);
+        OverlapScheduler overlap;
+        const auto prepared = overlap.prepare(requests, 1, 0, &pool);
+        CPP_LLM_REQUIRE(suite, pool.release(1));
+        CPP_LLM_REQUIRE(suite, pool.reserve(1, 1));
+        CPP_LLM_CHECK(suite, blocks == pool.physical_blocks(1));
+        CPP_LLM_CHECK(suite, overlap.dispatch(runtime, requests, prepared, {}, &pool).status ==
+            OverlapDispatchStatus::Stale);
+        CPP_LLM_CHECK_EQ(suite, executor->prefill_calls, 0U);
+    });
+
+    suite.run("same length prompt replacement and foreign scheduler plans are stale", [&] {
+        Runtime runtime;
+        GreedySampler sampler;
+        Request request({1});
+        auto executor = std::make_shared<testing::FixedTokenExecutor>(4);
+        const std::vector<ScheduledRequest> requests{{1, &request, &sampler, executor}};
+        OverlapScheduler first, second;
+        const auto prepared = first.prepare(requests, 1);
+        CPP_LLM_CHECK(suite, second.dispatch(runtime, requests, prepared).status ==
+            OverlapDispatchStatus::Stale);
+        request = Request({2});
+        CPP_LLM_CHECK(suite, first.dispatch(runtime, requests, prepared).status ==
+            OverlapDispatchStatus::Stale);
+        CPP_LLM_CHECK_EQ(suite, executor->prefill_calls, 0U);
+    });
+
     return suite.finish();
 }

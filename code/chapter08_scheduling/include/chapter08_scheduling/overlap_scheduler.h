@@ -13,6 +13,11 @@ namespace chapter08_scheduling {
 struct SchedulingStateSnapshot {
     std::size_t request_id = 0;
     const chapter06_generation::Request* request = nullptr;
+    std::shared_ptr<chapter06_generation::RequestModelExecutor> executor;
+    const chapter06_generation::Sampler* sampler = nullptr;
+    chapter06_generation::TokenSequence prompt;
+    chapter06_generation::TokenSequence history;
+    chapter06_generation::RequestPhase phase = chapter06_generation::RequestPhase::Initial;
     std::size_t prefill_tokens = 0;
     std::size_t generated_tokens = 0;
     std::size_t token_history_tokens = 0;
@@ -20,9 +25,14 @@ struct SchedulingStateSnapshot {
     chapter06_generation::ModelExecutionState model;
     bool has_block_table = false;
     std::size_t block_table_tokens = 0;
+    std::vector<std::size_t> physical_blocks;
 };
 
 struct PreparedStepBatch {
+    std::shared_ptr<const int> owner;
+    const PriorityAgingPolicy* policy = nullptr;
+    const chapter07_kv_cache::KvCacheTransaction* block_pool = nullptr;
+    std::size_t cache_revision = 0;
     std::size_t batch_id = 0;
     StepBatchPlan plan;
     std::vector<SchedulingStateSnapshot> snapshots;
@@ -66,6 +76,7 @@ public:
 
 private:
     bool enabled_ = true;
+    std::shared_ptr<const int> identity_ = std::make_shared<const int>(0);
     std::size_t next_batch_id_ = 1;
     std::size_t last_dispatched_batch_id_ = 0;
 };
