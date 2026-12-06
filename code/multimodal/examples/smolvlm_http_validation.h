@@ -89,12 +89,18 @@ inline bool make_smolvlm_http_reference(
     return request.finished();
 }
 
+struct SmolvlmHttpReleaseSequence {
+    std::atomic<std::size_t> next{0};
+};
+
 struct SmolvlmHttpObservation {
     std::size_t variant = 0;
     std::size_t positions = 0;
     std::size_t capacity = 0;
     std::atomic<std::size_t> final_position{0};
     std::atomic<bool> released{false};
+    std::shared_ptr<SmolvlmHttpReleaseSequence> release_sequence;
+    std::atomic<std::size_t> release_order{0};
 };
 
 struct SmolvlmHttpExecutorOwner {
@@ -102,6 +108,9 @@ struct SmolvlmHttpExecutorOwner {
     std::shared_ptr<SmolvlmHttpObservation> observation;
     ~SmolvlmHttpExecutorOwner() {
         observation->final_position = executor->context_token_count();
+        if (observation->release_sequence) {
+            observation->release_order = observation->release_sequence->next.fetch_add(1) + 1;
+        }
         observation->released = true;
     }
 };

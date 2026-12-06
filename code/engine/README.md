@@ -130,6 +130,12 @@ EXP-GPU-16 使用该入口覆盖 batch 1/2、上下文 `16/128` 和 Decode `1/8`
 
 不同图片验收保持问题文本相同，按解码后的尺寸和像素识别输入，再将每份批量视觉输出与各自串行 CUDA 参考比较。这样可以在语言模型执行前发现图片槽位拆回错误；CPU Decoder 参考继续核对后续 Packed Prefill、Decode 和响应归属。该模式复用同一套请求释放观察，不给 Engine 增加图片识别职责。
 
+混合生命周期验收在两份完整嵌入上运行独立的 ServiceCore。Runtime 使用测试指定停止词元，使短请求正常结束、长请求继续，再加入新 Context；后续交替检查补位请求正常完成与取消。每步在终态回收前记录 Context 位置，回收后核对执行器弱引用失效。观察 Request 本身不延长模型 Context 生命周期，Runner 继续缓存 batch 1/2 工作区。该验收不修改 Factory、生产停止配置或协议实现。
+
+异步 HTTP 停止验收另外创建专用 Runtime，按测试停止词元重建每个图片的 CPU 参考；执行层补位仍保留原生完整参考。响应和 Context 位置分别按每个参考长度核对，累计生成数取各请求长度之和。回收观察增加原子释放序号，核对短请求先于长请求销毁；它只记录执行器回收顺序，不持有其他 Context，也不推断客户端线程返回顺序。默认 CPU 的 `embedding_request_service_test` 增加双客户端、3/8 输出及 Completion/SSE 互换测试，GPU 场景再检查批次收缩和模型调用计数。
+
+HTTP 补位验收把暂停点放在 `ExecutorBatchRunner` 包装器，而非替换模型 Context：底层仍看到真实 `EmbeddingRequestExecutor` 和 CUDA Context。包装器转发 Prefill/Decode 与请求释放，只在短请求回收、长请求前进一步后等待新 HTTP 请求进入提交缓冲；恢复后记录长请求与补位请求共同 Decode 的次数。主线程仅在这个明确暂停点读取长请求位置，恢复前释放临时观察引用，避免验收自身延长 Context 生命周期。
+
 `CudaEmbeddingBatchRunner` 的三参数构造函数可显式指定量化 GEMV 路径，并在创建 Packed Prefill 与 Decode 工作区时传入相同配置。请求级 Context 仍由调用者配置，因为串行 Prefill 和 Runtime 单请求执行直接使用该 Context。SmolVLM 检查器用一个语言路径参数同时配置两者，避免只切换单请求或批量执行的一半。原有两参数构造函数保留 `Adaptive` 默认行为。
 
 Engine 已支持通过 `TokenizerBackend` 注入 tokenizer。默认路径使用 toy tokenizer；启用 llama.cpp 后，可验证真实 TinyLlama tokenizer 已进入 Engine 的 prompt、Request 和 Runtime 链路：
