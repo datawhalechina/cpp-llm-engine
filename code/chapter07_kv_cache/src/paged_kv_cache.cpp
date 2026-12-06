@@ -107,6 +107,14 @@ bool CpuPagedKvCache::attach_shared_prefix(
     std::size_t request_id,
     const std::vector<std::size_t>& physical_blocks,
     std::size_t token_count) {
+    for (const auto block : physical_blocks) {
+        if (block >= total_blocks_) return false;
+        for (std::size_t layer = 0; layer < layer_count_; ++layer) {
+            for (std::size_t slot = 0; slot < block_size_; ++slot) {
+                if (!written_[written_offset(layer, {block, slot})]) return false;
+            }
+        }
+    }
     return block_pool_.attach_shared_prefix(
         request_id, physical_blocks, token_count);
 }
@@ -155,6 +163,9 @@ bool CpuPagedKvCache::write_token(
     }
 
     const BlockLocation location = block_pool_.locate_reserved(request_id, token_index);
+    if (block_pool_.block_ref_count(location.block) != 1) {
+        return fail("paged KV shared block is immutable");
+    }
     const std::size_t offset = payload_offset(layer, location, 0);
     std::copy_n(key, token_width, keys_.begin() + offset);
     std::copy_n(value, token_width, values_.begin() + offset);

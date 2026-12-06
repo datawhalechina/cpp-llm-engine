@@ -32,6 +32,7 @@ public:
     std::size_t payload_bytes() const;
 
     const KvBlockPool& block_pool() const;
+    std::size_t revision() const override { return block_pool_.revision(); }
     bool contains(std::size_t request_id) const override;
     std::size_t block_count(std::size_t request_id) const override;
     std::size_t token_count(std::size_t request_id) const override;

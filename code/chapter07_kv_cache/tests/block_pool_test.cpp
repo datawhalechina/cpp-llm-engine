@@ -2,15 +2,34 @@
 // 职责：固定控制面契约，不涉及 K/V 数值和调度策略。
 // 验证入口：chapter07_block_pool_test。
 #include "chapter07_kv_cache/block_table.h"
+#include "chapter07_kv_cache/paged_kv_cache.h"
+#include "chapter07_kv_cache/radix_prefix_cache.h"
 
 #include "cpp_llm_engine/testing/fault_injector.h"
 #include "cpp_llm_engine/testing/test.h"
 
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
+#include <new>
 #include <set>
 #include <stdexcept>
 #include <vector>
+
+// Only the scoped allocator tests arm this counter; production code is unchanged.
+static long allocation_countdown = -1;
+void* operator new(std::size_t size) {
+    if (allocation_countdown == 0) {
+        allocation_countdown = -1;
+        throw std::bad_alloc();
+    }
+    if (allocation_countdown > 0) --allocation_countdown;
+    void* result = std::malloc(size == 0 ? 1 : size);
+    if (result == nullptr) throw std::bad_alloc();
+    return result;
+}
+void operator delete(void* pointer) noexcept { std::free(pointer); }
+void operator delete(void* pointer, std::size_t) noexcept { std::free(pointer); }
 
 namespace {
 
@@ -312,6 +331,100 @@ int main() {
             }
         }
         CPP_LLM_CHECK_EQ(suite, pool.free_blocks(), pool.total_blocks());
+    });
+
+    suite.run("control plane revision detects release and rebind to the same blocks", [&] {
+        chapter07_kv_cache::KvBlockPool pool(2, 1);
+        const auto initial = pool.revision();
+        CPP_LLM_REQUIRE(suite, pool.reserve(1, 1));
+        CPP_LLM_CHECK(suite, pool.revision() > initial);
+        const auto reserved = pool.revision();
+        CPP_LLM_REQUIRE(suite, pool.commit_tokens(1, 1));
+        CPP_LLM_CHECK(suite, pool.revision() > reserved);
+        const auto committed = pool.revision();
+        const auto blocks = pool.physical_blocks(1);
+        CPP_LLM_CHECK(suite, !pool.reserve(2, 3));
+        CPP_LLM_CHECK_EQ(suite, pool.revision(), committed);
+        CPP_LLM_REQUIRE(suite, pool.release(1));
+        CPP_LLM_REQUIRE(suite, pool.reserve(1, 1));
+        CPP_LLM_REQUIRE(suite, pool.commit_tokens(1, 1));
+        CPP_LLM_CHECK(suite, pool.physical_blocks(1) == blocks);
+        CPP_LLM_CHECK(suite, pool.revision() > committed);
+        const auto rebound = pool.revision();
+        CPP_LLM_REQUIRE(suite, pool.trim_to_tokens(1, 0));
+        CPP_LLM_CHECK(suite, pool.revision() > rebound);
+    });
+
+    suite.run("allocation exceptions preserve reservations and shared attachments", [&] {
+        for (int operation = 0; operation < 3; ++operation) {
+            std::size_t failures = 0;
+            for (long fault = 0; fault < 8; ++fault) {
+                KvBlockPool pool(6, 1);
+                if (operation != 0) {
+                    CPP_LLM_REQUIRE(suite, pool.reserve(1, 2));
+                    CPP_LLM_REQUIRE(suite, pool.commit_tokens(1, 2));
+                }
+                const auto blocks = pool.physical_blocks(1);
+                const auto before = snapshot_pool(pool, {1, 2});
+                const auto revision = pool.revision();
+                bool threw = false;
+                allocation_countdown = fault;
+                try {
+                    if (operation == 2) pool.attach_shared_prefix(2, blocks, 2);
+                    else pool.reserve(1, 4);
+                } catch (const std::bad_alloc&) { threw = true; }
+                allocation_countdown = -1;
+                if (threw) {
+                    ++failures;
+                    CPP_LLM_CHECK(suite, snapshot_pool(pool, {1, 2}) == before);
+                    CPP_LLM_CHECK_EQ(suite, pool.revision(), revision);
+                    for (const auto block : blocks) CPP_LLM_CHECK_EQ(suite, pool.block_ref_count(block), 1U);
+                }
+            }
+            CPP_LLM_CHECK(suite, failures > 0);
+        }
+    });
+
+    suite.run("only committed complete blocks can be retained or shared", [&] {
+        KvBlockPool pool(3, 2);
+        CPP_LLM_REQUIRE(suite, pool.reserve(1, 2));
+        const auto blocks = pool.physical_blocks(1);
+        CPP_LLM_CHECK(suite, !pool.retain_blocks(blocks));
+        CPP_LLM_CHECK(suite, !pool.attach_shared_prefix(2, blocks, 2));
+        CPP_LLM_REQUIRE(suite, pool.commit_tokens(1, 1));
+        CPP_LLM_CHECK(suite, !pool.attach_shared_prefix(2, blocks, 2));
+        CPP_LLM_REQUIRE(suite, pool.commit_tokens(1, 2));
+        CPP_LLM_REQUIRE(suite, pool.attach_shared_prefix(2, blocks, 2));
+        CPP_LLM_CHECK(suite, !pool.trim_to_tokens(1, 1));
+        CPP_LLM_CHECK_EQ(suite, pool.token_count(1), 2U);
+        CPP_LLM_REQUIRE(suite, pool.release(2));
+        CPP_LLM_REQUIRE(suite, pool.trim_to_tokens(1, 1));
+        CPP_LLM_CHECK(suite, !pool.attach_shared_prefix(3, blocks, 2));
+    });
+
+    suite.run("publication allocation failures leave only valid shorter prefixes", [&] {
+        for (long fault = 0; fault < 16; ++fault) {
+            chapter07_kv_cache::CpuPagedKvCache cache(1, 2, 2, 1, 1);
+            chapter07_kv_cache::RadixPrefixCache prefixes(&cache);
+            CPP_LLM_REQUIRE(suite, cache.reserve(1, 4));
+            const float row[] = {1};
+            for (std::size_t token = 0; token < 4; ++token) {
+                CPP_LLM_REQUIRE(suite, cache.write_token(1, 0, token, row, row, 1));
+            }
+            CPP_LLM_REQUIRE(suite, cache.commit_tokens(1, 4));
+            const std::vector<int> tokens{1, 2, 3, 4};
+            allocation_countdown = fault;
+            try { prefixes.publish(tokens, 1); }
+            catch (const std::bad_alloc&) {}
+            allocation_countdown = -1;
+            const auto match = prefixes.longest_prefix(tokens);
+            CPP_LLM_CHECK(suite, match.token_count % 2 == 0);
+            CPP_LLM_CHECK(suite, prefixes.node_count() <= prefixes.cached_blocks() * 2);
+            CPP_LLM_REQUIRE(suite, prefixes.clear());
+            for (const auto block : cache.physical_blocks(1)) {
+                CPP_LLM_CHECK_EQ(suite, cache.block_ref_count(block), 1U);
+            }
+        }
     });
 
     return suite.finish();

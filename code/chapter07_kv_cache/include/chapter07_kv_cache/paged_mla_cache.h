@@ -22,6 +22,7 @@ public:
         std::size_t rope_dimension);
 
     std::size_t layer_count() const;
+    std::size_t revision() const override { return block_pool_.revision(); }
     std::size_t total_blocks() const override;
     std::size_t free_blocks() const override;
     std::size_t used_blocks() const override;

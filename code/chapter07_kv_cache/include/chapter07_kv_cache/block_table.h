@@ -21,6 +21,9 @@ class KvCacheTransaction {
 public:
     virtual ~KvCacheTransaction() = default;
 
+    // Changes whenever the control plane is mutated, including release/rebind.
+    virtual std::size_t revision() const = 0;
+
     virtual std::size_t total_blocks() const = 0;
     virtual std::size_t free_blocks() const = 0;
     virtual std::size_t used_blocks() const = 0;
@@ -77,6 +80,8 @@ class KvBlockPool final : public KvCacheTransaction {
 public:
     KvBlockPool(std::size_t total_blocks, std::size_t block_size);
 
+    std::size_t revision() const override { return revision_; }
+
     std::size_t total_blocks() const override;
     std::size_t free_blocks() const override;
     std::size_t used_blocks() const override;
@@ -113,6 +118,8 @@ private:
 
     std::size_t block_size_;
     std::vector<std::size_t> block_ref_counts_;
+    std::vector<bool> block_committed_;
+    std::size_t revision_ = 0;
     std::unordered_map<std::size_t, BlockTable> tables_;
 };
 

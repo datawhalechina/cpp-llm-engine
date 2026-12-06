@@ -150,6 +150,9 @@ bool CpuPagedMlaCache::write_token(
 
     const BlockLocation location =
         block_pool_.locate_reserved(request_id, token_index);
+    if (block_pool_.block_ref_count(location.block) != 1) {
+        return fail("paged MLA shared block is immutable");
+    }
     std::copy_n(
         latent,
         latent_dimension_,
