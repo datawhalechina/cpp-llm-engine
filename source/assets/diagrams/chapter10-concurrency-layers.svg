@@ -18,7 +18,7 @@
 
   <rect x="64" y="116" width="1072" height="108" rx="18" fill="#e8f1ff" stroke="#60a5fa" stroke-width="2"/>
   <text x="90" y="150" class="label">1 传输层接收连接</text>
-  <text x="90" y="182" class="text">网络线程提交请求并等待各自的 Completion / SSE 事件</text>
+  <text x="90" y="182" class="text">各连接等待自己的结果</text>
   <rect x="368" y="136" width="176" height="60" rx="12" fill="#fff" stroke="#60a5fa"/><text x="456" y="162" text-anchor="middle" class="text">Connection A</text><text x="456" y="183" text-anchor="middle" class="small">解析 / SSE 写回</text>
   <rect x="568" y="136" width="176" height="60" rx="12" fill="#fff" stroke="#60a5fa"/><text x="656" y="162" text-anchor="middle" class="text">Connection B</text><text x="656" y="183" text-anchor="middle" class="small">解析 / SSE 写回</text>
   <rect x="768" y="136" width="176" height="60" rx="12" fill="#fff" stroke="#60a5fa"/><text x="856" y="162" text-anchor="middle" class="text">Connection C</text><text x="856" y="183" text-anchor="middle" class="small">解析 / SSE 写回</text>
@@ -26,14 +26,14 @@
   <path d="M600 224V252" class="line"/>
   <rect x="126" y="258" width="948" height="104" rx="18" fill="#ede9fe" stroke="#a78bfa" stroke-width="2"/>
   <text x="152" y="292" class="label">2 准入前准备与异步提交</text>
-  <text x="152" y="320" class="text">Preparer 可批量处理图像；提交窗口让请求接近同时进入 ServiceCore</text>
+  <text x="152" y="320" class="text">准备与提交分别设容量；空闲收集窗口增加组批机会</text>
   <rect x="720" y="278" width="152" height="56" rx="11" fill="#fff" stroke="#a78bfa"/><text x="796" y="304" text-anchor="middle" class="text">准备组批</text><text x="796" y="324" text-anchor="middle" class="small">图片 / 视觉编码</text>
   <rect x="888" y="278" width="152" height="56" rx="11" fill="#fff" stroke="#a78bfa"/><text x="964" y="304" text-anchor="middle" class="text">提交收集</text><text x="964" y="324" text-anchor="middle" class="small">AsyncServiceLoop</text>
 
   <path d="M600 362V390" class="line"/>
   <rect x="188" y="396" width="824" height="104" rx="18" fill="#fff7ed" stroke="#f59e0b" stroke-width="2"/>
   <text x="214" y="430" class="label">3 ServiceCore → Chapter08 模型步组批</text>
-  <text x="214" y="458" class="text">服务状态单线程推进；调度器按词元、请求数和 K/V 预算选择本步行</text>
+  <text x="214" y="458" class="text">单线程推进；按词元、请求和 K/V 预算选择</text>
   <rect x="704" y="416" width="274" height="56" rx="11" fill="#fff" stroke="#f59e0b"/><text x="841" y="450" text-anchor="middle" class="text">StepBatchPlan: A + B</text>
 
   <path d="M600 500V528" class="line"/>
@@ -47,8 +47,7 @@
   <text x="94" y="486" text-anchor="middle" class="small">CPU 线程重叠</text>
   <text x="94" y="510" text-anchor="middle" class="small">独立 Context</text>
   <text x="94" y="550" text-anchor="middle" class="small">绕过 StepPlan</text>
-  <text x="94" y="574" text-anchor="middle" class="small">不是张量组批</text>
-  <path d="M126 310H94V421" class="line"/>
+  <text x="94" y="574" text-anchor="middle" class="small">独立实验入口</text>
 
   <text x="48" y="674" class="text">判断是否“真正批量执行”，要看多个请求是否进入同一次模型算子调用，而不是只看线程数或连接数。</text>
 </svg>
