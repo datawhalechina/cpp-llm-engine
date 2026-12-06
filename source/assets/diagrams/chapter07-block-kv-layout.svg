@@ -54,7 +54,7 @@
   <path d="M670 217H730" class="line"/>
 
   <rect x="42" y="382" width="760" height="110" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
-  <text x="66" y="416" class="label">分页 K/V 数据面</text>
+  <text x="66" y="416" class="label">标准 GQA 分页 K/V 数据面</text>
   <text x="66" y="444" class="text">[layer][physical block][slot][kv head][head dimension]</text>
   <text x="66" y="470" class="small">CpuPagedKvCache：页表管位置，数据区保存每层 key/value 向量</text>
 
@@ -72,7 +72,7 @@
     <text x="172" y="564" class="label">预留容量</text><text x="172" y="590">reserve：足量才分配</text>
     <text x="450" y="564" class="label">逐层写入并提交</text><text x="450" y="590">write / commit：完成后可读</text>
     <text x="728" y="564" class="label">定位并读取</text><text x="728" y="590">locate / attention：不拼接</text>
-    <text x="1006" y="564" class="label">清理并复用</text><text x="1006" y="590">release：清理后归还</text>
+    <text x="1006" y="564" class="label">清理并复用</text><text x="1006" y="590">引用归零后清理与归还</text>
   </g>
   <path d="M282 572H330" class="line"/>
   <path d="M560 572H608" class="line"/>

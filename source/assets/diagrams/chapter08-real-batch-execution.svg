@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
   <title id="title">Chapter08 从调度计划到真实 Tensor Batch</title>
-  <desc id="desc">StepBatchPlan 补齐 token、position 和 K/V 位置后形成 ExecutorBatchInput。多请求共享模型权重，各请求从自己的标准 K/V 或 MLA 历史计算 Attention；稠密 FFN 使用多行计算，MoE FFN 按专家重新分组，最后统一提交或回滚。</desc>
+  <desc id="desc">StepBatchPlan 补齐词元、位置和 K/V 槽后形成 ExecutorBatchInput。多请求共享模型权重，各自读取 K/V 或 MLA 历史；稠密 FFN 多行执行，MoE 按专家分组。全部 Decoder 层完成后进入输出头；成功时先提交页表再发布请求，失败时清理外部缓存并终止请求。</desc>
   <defs>
     <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#475569"/></marker>
     <style>
@@ -43,6 +43,7 @@
   <rect x="126" y="610" width="340" height="72" rx="15" fill="#fef3c7" stroke="#f59e0b"/>
   <text x="296" y="640" text-anchor="middle" class="label">批量输出头</text><text x="296" y="665" text-anchor="middle" class="text">多行隐藏状态 → 多行 logits</text>
   <rect x="650" y="598" width="424" height="96" rx="15" fill="#ecfdf5" stroke="#10b981"/>
-  <text x="674" y="630" class="label">整批提交或回滚</text><text x="674" y="658" class="text">成功：分别推进请求位置并提交分页 K/V</text><text x="674" y="681" class="text">失败：所有请求裁剪到本步执行前计数</text>
-  <path d="M880 444V578H296V605" class="line"/><path d="M466 646H645" class="line"/>
+  <text x="674" y="630" class="label">整组发布或终止</text><text x="674" y="658" class="text">成功：提交全部页表，再发布请求和词元事件</text><text x="674" y="681" class="text">失败：裁剪外部缓存，终止并释放模型 Context</text>
+  <path d="M1080 444V578H296V605" class="line"/><path d="M466 646H645" class="line"/>
+  <text x="702" y="570" text-anchor="middle" class="text">所有 Decoder 层完成后，进入输出头</text>
 </svg>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 680" role="img" aria-labelledby="title desc">
   <title id="title">Chapter 08 调度与批处理</title>
-  <desc id="desc">Chapter 08 位于 KV Cache 和 Performance、Serving 之间。调度器从运行请求和预算构造只读计划，校验状态快照后预留 K/V，执行生成运行时，成功整批提交，失败回滚。</desc>
+  <desc id="desc">调度器从运行请求和预算构造只读计划，校验后预留 K/V，在请求副本上暂存结果，先提交全部页表再发布请求；失败时清理缓存并终止请求。PreparedStepBatch 另行保存批次身份和状态快照。</desc>
   <defs>
     <style>text { font-family: "Noto Sans CJK SC", "Droid Sans Fallback", sans-serif; }</style>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
@@ -49,7 +49,7 @@
     <text x="373" y="322" font-size="15" font-weight="700" fill="#92511b">只读计划</text>
     <text x="373" y="347" font-size="12" fill="#715238">解码 + 预填充</text>
     <text x="373" y="370" font-size="12" fill="#715238">候选与 token count</text>
-    <text x="373" y="393" font-size="11" fill="#8b6b50">批次编号 · 状态快照</text>
+    <text x="373" y="393" font-size="11" fill="#8b6b50">StepBatchPlan · 预算</text>
 
     <rect x="510" y="300" width="180" height="100" rx="14" fill="#e5f2ec" stroke="#65a888" stroke-width="2"/>
     <text x="600" y="330" font-size="15" font-weight="700" fill="#27624a">预留 K/V</text>
@@ -63,7 +63,7 @@
     <text x="827" y="393" font-size="11" fill="#f4d7ae">逐请求或张量批次</text>
 
     <path d="M972 350 L1012 314 L1052 350 L1012 386 Z" fill="#ffffff" stroke="#9ab6c4" stroke-width="2"/>
-    <text x="1012" y="355" font-size="12" fill="#315d72">前进?</text>
+    <text x="1012" y="355" font-size="12" fill="#315d72">成功?</text>
   </g>
   <path d="M236 350 H278" fill="none" stroke="#52606d" stroke-width="2.4" marker-end="url(#arrow)"/>
   <path d="M468 350 H510" fill="none" stroke="#9a5b13" stroke-width="2.6" marker-end="url(#arrow-main)"/>
@@ -72,23 +72,23 @@
 
   <rect x="184" y="466" width="342" height="82" rx="15" fill="#e5f2ec" stroke="#65a888" stroke-width="2"/>
   <text x="208" y="496" font-size="15" font-weight="700" fill="#27624a">成功：提交本步结果</text>
-  <text x="208" y="521" font-size="13" fill="#496b5b">请求进度 · 分页 K/V 计数 · 输出事件</text>
+  <text x="208" y="521" font-size="13" fill="#496b5b">全部页表 → 全部请求 → 输出事件</text>
 
   <rect x="674" y="466" width="342" height="82" rx="15" fill="#fff1df" stroke="#d8893b" stroke-width="2"/>
-  <text x="698" y="496" font-size="15" font-weight="700" fill="#92511b">失败或未前进：回滚</text>
-  <text x="698" y="521" font-size="13" fill="#715238">裁剪到执行前计数 · 不产生词元事件</text>
+  <text x="698" y="496" font-size="15" font-weight="700" fill="#92511b">失败：丢弃暂存，终止请求</text>
+  <text x="698" y="521" font-size="13" fill="#715238">裁剪外部缓存 · 已推进 Context 交调用方释放</text>
 
-  <path d="M1012 386 V434 H355 V466" fill="none" stroke="#4f9474" stroke-width="2.5" marker-end="url(#arrow)"/>
-  <text x="670" y="426" font-size="12" text-anchor="middle" fill="#27624a">是</text>
-  <path d="M1012 386 V434 H845 V466" fill="none" stroke="#d8893b" stroke-width="2.5" marker-end="url(#arrow-main)"/>
-  <text x="930" y="426" font-size="12" text-anchor="middle" fill="#92511b">否</text>
+  <path d="M994 370 V422 H355 V466" fill="none" stroke="#4f9474" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="670" y="414" font-size="12" text-anchor="middle" fill="#27624a">是</text>
+  <path d="M1030 370 V448 H845 V466" fill="none" stroke="#d8893b" stroke-width="2.5" marker-end="url(#arrow-main)"/>
+  <text x="930" y="441" font-size="12" text-anchor="middle" fill="#92511b">否</text>
 
   <rect x="56" y="578" width="520" height="54" rx="13" fill="#ffffff" stroke="#ddd9cc"/>
   <text x="316" y="601" font-size="13" font-weight="700" text-anchor="middle" fill="#52606d">选择与事务：预算 · 分块 Prefill · 缓存命中 · 老化</text>
-  <text x="316" y="620" font-size="11" text-anchor="middle" fill="#7b8b93">验证候选顺序、状态失效与回滚</text>
+  <text x="316" y="620" font-size="11" text-anchor="middle" fill="#7b8b93">PreparedStepBatch 保存批次身份与状态快照</text>
   <rect x="624" y="578" width="520" height="54" rx="13" fill="#ffffff" stroke="#ddd9cc"/>
   <text x="884" y="601" font-size="13" font-weight="700" text-anchor="middle" fill="#52606d">批量执行：稠密批量 · MoE 分组 · 独立请求历史</text>
-  <text x="884" y="620" font-size="11" text-anchor="middle" fill="#7b8b93">验证批量结果、整批提交与失败原子性</text>
+  <text x="884" y="620" font-size="11" text-anchor="middle" fill="#7b8b93">验证批量结果、分组发布与异常清理</text>
 
   <rect x="56" y="646" width="1088" height="24" rx="9" fill="#4c351a"/>
   <text x="600" y="663" font-size="12" font-weight="700" text-anchor="middle" fill="#ffffff">本章产物：可检查的请求选择、批量执行、分页事务与计划失效规则</text>

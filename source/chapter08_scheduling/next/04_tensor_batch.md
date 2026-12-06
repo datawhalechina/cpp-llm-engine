@@ -40,7 +40,7 @@ SmolVLM 的等长双请求路径会显式选择 Packed Prefill：Linear 与 FFN 
 | 稠密 FFN | Gate、Up、Down 权重和多行计算 | 每个请求的 hidden row |
 | MoE FFN | 同一专家的输入行和专家权重 | Router 结果、Top-K 权重和拆回位置 |
 
-不同模型共享 `ExecutorBatchRunner` 的整批成功或整批回滚规则，但共享计算的位置由模型结构决定：
+不同模型共享 `ExecutorBatchRunner` 的分组执行与结果发布规则，但共享计算的位置由模型结构决定：
 
 | 模型结构 | Attention 历史 | 跨请求复用 |
 | --- | --- | --- |
@@ -66,11 +66,13 @@ SmolVLM 的可选 `--mixed-length-rounds` 验收使用真实 embedding 的三个
 
 固定同一个问题、改用不同图片的[图片隔离验收](../../reference/experiment_assets.md#val-mm-cuda-16)则同时检查视觉输出拆回和响应归属。预处理后的网格相同、问题长度相同，因此两份统一嵌入可以执行 Packed Prefill；每张图片的视觉 Attention 与每个请求的语言 K/V 仍各自独立。
 
+请求正常完成也会改变批次形状。SmolVLM 的 `--lifecycle-rounds` 用真实图文嵌入和显式停止配置，让短请求完成并释放，再让长请求单独继续，最后补入新 Context。新旧请求共同解码时仍从各自的历史位置出发；补位请求正常完成和主动取消分别计数。它将 batch=2→1→2 的过程与参考词元、位置和缓存复用一起检查，运行方法见[多模态代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/multimodal/README.md)。
+
 ## 分页 K/V 怎样提交
 
 ServiceCore 在准入时把请求 ID 绑定到执行器的分页数据面。进入批量解码前，Scheduler 为每个候选预留一个槽位，并构造词元、位置、请求 ID 和 K/V 写入位置；执行器再通过请求 ID 找到对应页表。Decoder 逐层写入 K/V，Attention 通过页表读取历史和当前行。
 
-成功时 Runner 让每个模型 Context 恰好推进一个位置，并按输入顺序返回 logits；失败时 Runner 恢复模型 Context。Scheduler 随后提交或回滚 Request 与 Chapter07 资源。
+成功时 Runner 让每个模型 Context 恰好推进一个位置，并按输入顺序返回 logits；正常失败返回时 Runner 负责恢复模型 Context。Scheduler 在 Request 副本上完成所有采样，随后提交全部页表，再一起发布请求结果。模型成功后的采样或页表提交异常会终止整组请求并清理外部缓存；调用方释放已推进的 Context，而不是把它们用于重试。
 
 ```text
 准入并绑定请求 ID
@@ -79,10 +81,12 @@ ServiceCore 在准入时把请求 ID 绑定到执行器的分页数据面。进�
   -> 构造 ExecutorBatchInput
   -> 调用真实 decode_batch
   -> 每层读写分页 K/V
-  -> 整批提交
+  -> 在 Request 副本上完成全部采样
+  -> 提交全部页表，再发布全部 Request
+  -> 分别发送词元事件
 ```
 
-实现需要同时证明两件事：顺序与批量路径得到相同的 logits 和词元；错误位置、重复请求或执行失败不会部分提交批次。TinyLlama、Qwen1.5-MoE 和 DeepSeek-V2-Lite 的固定负载与性能数据统一记录在[实验资产](../../reference/experiment_assets.md)，正文只解释实验方法和结论适用范围。
+实现需要同时证明两件事：顺序与批量路径得到相同的 logits 和词元；错误位置、重复请求或执行失败不会发布部分请求结果。测试还在第二条采样、第二条页表提交和输出回调处制造异常，分别检查提交前撤销和提交后交付。TinyLlama、Qwen1.5-MoE 和 DeepSeek-V2-Lite 的固定负载与性能数据统一记录在[实验资产](../../reference/experiment_assets.md)，正文只解释实验方法和结论适用范围。
 
 下图强调共享模型计算与独立请求历史的分界：稠密模型让多行激活进入共同的 Linear，MoE 模型在 Attention 后按专家重新分组；每个请求仍从自己的标准 K/V 或压缩 MLA 历史计算 Attention。
 

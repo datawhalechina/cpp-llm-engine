@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-labelledby="title desc">
   <title id="title">Chapter 07 分页 K/V 缓存事务</title>
-  <desc id="desc">执行前记录已提交词元数并预留槽位，所有解码层写入成功后才提交；失败时裁剪到旧计数，请求终态时释放全部物理块。</desc>
+  <desc id="desc">执行前记录计数并预留槽位，层内 Attention 可读取已写入的预留位置；所有层成功后提交为历史。失败时裁剪外部缓存，终态时释放请求引用，最后一个引用消失才回收物理块。</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f8fafc"/>
@@ -20,7 +20,7 @@
 
   <rect width="1200" height="560" rx="24" fill="url(#bg)"/>
   <text x="54" y="54" font-size="27" font-weight="700" fill="#172033">Chapter 07 · 预留、逐层写入、提交与回滚</text>
-  <text x="54" y="84" font-size="15" fill="#52606d">未提交位置不可读；任一层失败都恢复到执行前计数</text>
+  <text x="54" y="84" font-size="15" fill="#52606d">历史读取需已提交；层内读取需已写入；失败裁剪外部缓存，已推进 Context 由调用方终止处理</text>
 
   <g text-anchor="middle">
     <rect x="54" y="132" width="200" height="104" rx="16" fill="#ffffff" stroke="#64748b" stroke-width="2"/>
@@ -36,8 +36,8 @@
     <rect x="534" y="124" width="200" height="120" rx="16" fill="#ffffff" stroke="#64748b" stroke-width="2"/>
     <text x="634" y="160" font-size="15" font-weight="700" fill="#172033">3 逐层写入 K/V</text>
     <text x="634" y="188" font-size="13" fill="#52606d">write_token(layer, position)</text>
-    <text x="634" y="212" font-size="12" fill="#64748b">每层独立记录 written</text>
-    <text x="634" y="230" font-size="11" fill="#64748b">任一层失败即停止</text>
+    <text x="634" y="212" font-size="12" fill="#64748b">记录当前层 written</text>
+    <text x="634" y="230" font-size="11" fill="#64748b">层内 Attention 读取已写入槽位</text>
 
     <rect x="774" y="132" width="200" height="104" rx="16" fill="#ffffff" stroke="#64748b" stroke-width="2"/>
     <text x="874" y="164" font-size="15" font-weight="700" fill="#172033">4 检查所有层</text>
@@ -60,21 +60,21 @@
   <rect x="208" y="314" width="354" height="112" rx="17" fill="#e7f6f3" stroke="#0f766e" stroke-width="2"/>
   <text x="232" y="347" font-size="15" font-weight="700" fill="#0f5f59">成功：提交新位置</text>
   <text x="232" y="375" font-size="13" fill="#244b49">commit_tokens(target_count)</text>
-  <text x="232" y="399" font-size="13" fill="#244b49">新增位置可供 Attention 读取</text>
+  <text x="232" y="399" font-size="13" fill="#244b49">新增位置成为已提交历史</text>
 
   <rect x="638" y="314" width="354" height="112" rx="17" fill="#fff7ed" stroke="#d97706" stroke-width="2"/>
   <text x="662" y="347" font-size="15" font-weight="700" fill="#9a4d13">失败或未前进：裁剪</text>
   <text x="662" y="375" font-size="13" fill="#6f5438">trim_to_tokens(previous_count)</text>
   <text x="662" y="399" font-size="13" fill="#6f5438">清理未提交数据并归还多余块</text>
 
-  <path d="M1080 236 V278 H385 V314" fill="none" stroke="#0f766e" stroke-width="2.5" marker-end="url(#arrow-good)"/>
-  <text x="710" y="270" font-size="12" text-anchor="middle" fill="#0f5f59">所有层完成</text>
-  <path d="M1080 236 V278 H815 V314" fill="none" stroke="#b45309" stroke-width="2.5" marker-end="url(#arrow-bad)"/>
-  <text x="950" y="270" font-size="12" text-anchor="middle" fill="#9a4d13">失败 / 未前进</text>
+  <path d="M1048 236 V270 H385 V314" fill="none" stroke="#0f766e" stroke-width="2.5" marker-end="url(#arrow-good)"/>
+  <text x="710" y="262" font-size="12" text-anchor="middle" fill="#0f5f59">所有层完成</text>
+  <path d="M1112 236 V298 H815 V314" fill="none" stroke="#b45309" stroke-width="2.5" marker-end="url(#arrow-bad)"/>
+  <text x="950" y="290" font-size="12" text-anchor="middle" fill="#9a4d13">失败 / 未前进</text>
 
   <rect x="208" y="466" width="784" height="54" rx="14" fill="#173f3c"/>
   <text x="600" y="489" font-size="14" font-weight="700" text-anchor="middle" fill="#ffffff">请求进入任一终态后：release(request_id)</text>
-  <text x="600" y="509" font-size="12" text-anchor="middle" fill="#d9fffa">清理 K/V 与 written 标记 · 删除 BlockTable · 归还全部物理块</text>
+  <text x="600" y="509" font-size="12" text-anchor="middle" fill="#d9fffa">删除请求页表并释放引用 · 共享内容保留 · 引用归零才清理并归还物理块</text>
   <path d="M385 426 V466" fill="none" stroke="#0f766e" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#arrow-good)"/>
   <path d="M815 426 V466" fill="none" stroke="#b45309" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#arrow-bad)"/>
 </svg>

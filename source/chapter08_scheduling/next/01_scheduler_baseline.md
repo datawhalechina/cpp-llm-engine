@@ -4,12 +4,12 @@
 
 ## 调度器读取和产生什么
 
-`ScheduledRequest` 保存请求、采样器、Executor 和调度元数据的引用。请求状态仍由 Chapter06 持有，ServiceCore 负责请求进入和退出运行集合。
+`ScheduledRequest` 保存请求、采样器、Executor 和调度元数据的引用。`Request` 类型由 Chapter06 定义，对象由调用方持有；服务路径中 ServiceCore 负责请求进入和退出运行集合。
 
 | 对象 | 用途 | 状态所有者 |
 | --- | --- | --- |
 | `request_id` | 连接请求、输出事件和缓存页表 | Chapter10 ServiceCore |
-| `Request` | 阶段、Prefill 进度和生成结果 | Chapter06 |
+| `Request` | 阶段、Prefill 进度和生成结果 | 调用方持有，Chapter06 定义类型 |
 | `Sampler`、`Executor` | 采样与请求专属模型 Context | Chapter06 模型执行路径 |
 | `SchedulingMetadata` | 基础优先级和入队序号 | Chapter08 策略调用方 |
 | `StepBatchPlan` | 本步选择谁、处理多少词元 | Chapter08 Planner，只读产生 |
