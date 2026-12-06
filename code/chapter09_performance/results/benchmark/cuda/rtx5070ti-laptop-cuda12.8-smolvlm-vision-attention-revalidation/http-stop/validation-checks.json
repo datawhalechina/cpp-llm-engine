@@ -1,0 +1,53 @@
+{
+  "gpu": {
+    "http_rounds_per_path": 16,
+    "test_stop_token": 2744,
+    "model_eos": 49279,
+    "output_lengths": [
+      3,
+      8
+    ],
+    "completed_per_path": 32,
+    "generated_per_path": 176,
+    "decode_calls_per_path": 112,
+    "decode_requests_per_path": 144,
+    "singleton_decode_calls_per_path": 80,
+    "combined_lifecycle_rounds": 2,
+    "exit_codes": [
+      0,
+      0
+    ]
+  },
+  "cpu": {
+    "suite": "embedding_request_service",
+    "cases": 9,
+    "checks": 1215,
+    "failures": 0,
+    "repeat_count": 100,
+    "repeat_exit_code": 0
+  },
+  "strict_syntax": {
+    "flags": "-std=c++17 -Wall -Wextra -Werror -fsyntax-only",
+    "sources": [
+      "code/multimodal/examples/cuda_smolvlm_context_inspect.cpp",
+      "code/engine/tests/embedding_request_service_test.cpp"
+    ],
+    "exit_code": 0
+  },
+  "negative_cli": {
+    "expected_exit": 2,
+    "cases": [
+      "negative stop token",
+      "stop token without alternate images",
+      "duplicate stop token option",
+      "integer overflow",
+      "missing stop token value"
+    ]
+  },
+  "legacy": {
+    "http_stop_option": false,
+    "generation_tokens": 4,
+    "service_rounds": 1,
+    "exit_code": 0
+  }
+}

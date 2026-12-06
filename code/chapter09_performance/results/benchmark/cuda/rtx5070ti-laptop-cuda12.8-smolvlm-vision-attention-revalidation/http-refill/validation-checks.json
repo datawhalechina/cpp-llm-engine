@@ -1,0 +1,60 @@
+{
+  "gpu": {
+    "paths": [
+      "three-stage",
+      "warp-softmax"
+    ],
+    "rounds_per_path": 16,
+    "requests_per_round": 3,
+    "max_running": 2,
+    "generated_lengths": [
+      3,
+      8,
+      3
+    ],
+    "completed_per_path": 48,
+    "generated_per_path": 224,
+    "vision_batches_per_path": 32,
+    "decode_calls_per_path": 112,
+    "decode_requests_per_path": 176,
+    "paused_long_position": 85,
+    "refill_pair_decode_steps_per_round": 2,
+    "workspace_reported_bytes": 98023168,
+    "row_pointer_tables": 24
+  },
+  "handoff": {
+    "trigger": "short request released; one singleton long Decode completed",
+    "condition": "third HTTP request is queued in AsyncServiceLoop before resuming",
+    "timeout_seconds": 30,
+    "timeout_scope": "deadlock/failure guard, not a performance threshold"
+  },
+  "cpu": {
+    "suite": "chapter10_async_service",
+    "cases": 6,
+    "checks": 80,
+    "failures": 0,
+    "repeats": 100,
+    "repeat_exit_code": 0
+  },
+  "strict_syntax": {
+    "flags": "-std=c++17 -Wall -Wextra -Werror -fsyntax-only",
+    "exit_codes": [
+      0,
+      0
+    ]
+  },
+  "negative_cli": {
+    "expected_exit": 2,
+    "cases": [
+      "refill without HTTP stop mode",
+      "duplicate refill option",
+      "script refill value 2"
+    ]
+  },
+  "legacy": {
+    "generation_tokens": 4,
+    "rounds": 1,
+    "http_refill": false,
+    "exit_code": 0
+  }
+}

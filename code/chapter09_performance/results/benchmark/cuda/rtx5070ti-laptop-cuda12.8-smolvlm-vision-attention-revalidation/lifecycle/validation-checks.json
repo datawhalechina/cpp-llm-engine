@@ -1,0 +1,36 @@
+{
+  "strict_compiler": {
+    "flags": "-std=c++17 -Wall -Wextra -Werror -fsyntax-only",
+    "exit_code": 0
+  },
+  "negative_cli": {
+    "expected_exit": 2,
+    "cases": [
+      "lifecycle rounds 1",
+      "missing alternate image",
+      "duplicate lifecycle option",
+      "generation budget below 8",
+      "script lifecycle rounds 17"
+    ]
+  },
+  "legacy": {
+    "lifecycle_rounds": 0,
+    "service_rounds": 1,
+    "generation_tokens": 4,
+    "alternate_image": false,
+    "exit_code": 0
+  },
+  "scenarios": {
+    "configured_stop_token": 2744,
+    "model_eos_token": 49279,
+    "short_length": 3,
+    "long_length": 8,
+    "refill_complete_length": 3,
+    "refill_cancel_length": 2,
+    "paths": [
+      "three-stage",
+      "warp-softmax"
+    ],
+    "rounds_per_path": 16
+  }
+}

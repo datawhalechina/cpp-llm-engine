@@ -161,6 +161,12 @@ bash code/chapter09_performance/scripts/run_cuda_smolvlm_attention_ab.sh
 
 固定问题、切换两张同网格图片的请求隔离结果见 [VAL-MM-CUDA-16](../../source/reference/experiment_assets.md#val-mm-cuda-16)。它还逐份比较批量视觉输出与串行参考，并覆盖等长 Packed Prefill；这些正确性样本同样单独归档，性能前置入口会清空第二图片参数。
 
+不同停止长度及补位检查登记为 [VAL-MM-CUDA-17](../../source/reference/experiment_assets.md#val-mm-cuda-17)。它通过测试指定停止词元，让短请求完成、长请求继续，再交替检查补位请求完成或取消；直接验证 ServiceCore 和真实 CUDA Runner，未将其当作自然 EOS 或网络性能结果。性能前置入口将 `MULTIMODAL_CUDA_LIFECYCLE_ROUNDS` 固定为 `0`。
+
+异步 HTTP 的不同停止长度另由 [VAL-MM-CUDA-18](../../source/reference/experiment_assets.md#val-mm-cuda-18) 验证：按各自参考核对 3/8 词元、SSE 事件与位置，记录短请求先释放以及后续单请求 Decode。该模式可以与执行层补位同时运行，但两组计数独立；性能前置入口清空 `MULTIMODAL_CUDA_HTTP_STOP_TOKEN`，保持原计时负载。
+
+完整 HTTP 请求补位见 [VAL-MM-CUDA-19](../../source/reference/experiment_assets.md#val-mm-cuda-19)：短请求释放、长请求前进一步后，受控暂停并等待第三个图片请求完成准备、进入提交缓冲，再检查新旧请求共同 Decode。该负载验证协议到执行层的交接，不用于流水线性能比较；性能前置入口将 `MULTIMODAL_CUDA_HTTP_REFILL` 固定为 `0`。
+
 Q8_0 配对脚本默认比较视觉路径。比较语言端时，固定视觉为已经验证的 `q8-warp`，仅切换语言 Context 与批工作区：
 
 ```bash

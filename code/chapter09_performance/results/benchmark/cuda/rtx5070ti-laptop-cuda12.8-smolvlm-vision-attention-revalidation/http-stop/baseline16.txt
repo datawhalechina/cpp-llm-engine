@@ -1,0 +1,134 @@
+-- Configuring done (0.0s)
+-- Generating done (0.1s)
+-- Build files have been written to: /tmp/cpp-llm-multimodal-cuda
+[  6%] Built target chapter06_generation
+[ 11%] Built target chapter07_kv_cache
+[ 22%] Built target chapter01_tensor_loader
+[ 44%] Built target chapter05_quantization
+[ 44%] Built target chapter01_real_tokenizer
+[ 68%] Built target cpp_llm_engine_cuda
+[ 71%] Built target chapter05_quantization_avx2
+[ 73%] Built target chapter08_scheduling
+[ 84%] Built target cpp_llm_multimodal
+[ 84%] Built target cpp_llm_engine_llama_cpu_model
+[ 86%] Built target cpp_llm_engine_llama_cuda_model
+[ 93%] Built target chapter10_serving
+[ 97%] Built target cpp_llm_multimodal_cuda
+[100%] Built target multimodal_cuda_smolvlm_context_inspect
+http_stop_policy: test-configured-token token=2744 output_lengths=3,8 model_eos=49279
+http_reference_lengths: 82,82
+http_reference_tokens: variant=0 "generated_token_ids":[378,2443,2744]
+http_reference_tokens: variant=1 "generated_token_ids":[378,2443,3593,253,10574,284,7545,3969]
+http_mixed_round: 1/16 input_kind=images sync_variant=0 sse_variant=1 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=2 released=2
+http_stop_round: 1/16 singleton_decode_steps=5 generated=11 decode_calls=7 decode_requests=9 status=PASS
+service_round: 1/16 batch=2 accepted=2 completed=2 released=2 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 2/16 input_kind=images sync_variant=1 sse_variant=0 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=4 released=4
+http_stop_round: 2/16 singleton_decode_steps=10 generated=22 decode_calls=14 decode_requests=18 status=PASS
+service_round: 2/16 batch=2 accepted=4 completed=4 released=4 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 3/16 input_kind=images sync_variant=0 sse_variant=1 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=6 released=6
+http_stop_round: 3/16 singleton_decode_steps=15 generated=33 decode_calls=21 decode_requests=27 status=PASS
+service_round: 3/16 batch=2 accepted=6 completed=6 released=6 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 4/16 input_kind=images sync_variant=1 sse_variant=0 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=8 released=8
+http_stop_round: 4/16 singleton_decode_steps=20 generated=44 decode_calls=28 decode_requests=36 status=PASS
+service_round: 4/16 batch=2 accepted=8 completed=8 released=8 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 5/16 input_kind=images sync_variant=0 sse_variant=1 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=10 released=10
+http_stop_round: 5/16 singleton_decode_steps=25 generated=55 decode_calls=35 decode_requests=45 status=PASS
+service_round: 5/16 batch=2 accepted=10 completed=10 released=10 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 6/16 input_kind=images sync_variant=1 sse_variant=0 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=12 released=12
+http_stop_round: 6/16 singleton_decode_steps=30 generated=66 decode_calls=42 decode_requests=54 status=PASS
+service_round: 6/16 batch=2 accepted=12 completed=12 released=12 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 7/16 input_kind=images sync_variant=0 sse_variant=1 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=14 released=14
+http_stop_round: 7/16 singleton_decode_steps=35 generated=77 decode_calls=49 decode_requests=63 status=PASS
+service_round: 7/16 batch=2 accepted=14 completed=14 released=14 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 8/16 input_kind=images sync_variant=1 sse_variant=0 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=16 released=16
+http_stop_round: 8/16 singleton_decode_steps=40 generated=88 decode_calls=56 decode_requests=72 status=PASS
+service_round: 8/16 batch=2 accepted=16 completed=16 released=16 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 9/16 input_kind=images sync_variant=0 sse_variant=1 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=18 released=18
+http_stop_round: 9/16 singleton_decode_steps=45 generated=99 decode_calls=63 decode_requests=81 status=PASS
+service_round: 9/16 batch=2 accepted=18 completed=18 released=18 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 10/16 input_kind=images sync_variant=1 sse_variant=0 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=20 released=20
+http_stop_round: 10/16 singleton_decode_steps=50 generated=110 decode_calls=70 decode_requests=90 status=PASS
+service_round: 10/16 batch=2 accepted=20 completed=20 released=20 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 11/16 input_kind=images sync_variant=0 sse_variant=1 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=22 released=22
+http_stop_round: 11/16 singleton_decode_steps=55 generated=121 decode_calls=77 decode_requests=99 status=PASS
+service_round: 11/16 batch=2 accepted=22 completed=22 released=22 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 12/16 input_kind=images sync_variant=1 sse_variant=0 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=24 released=24
+http_stop_round: 12/16 singleton_decode_steps=60 generated=132 decode_calls=84 decode_requests=108 status=PASS
+service_round: 12/16 batch=2 accepted=24 completed=24 released=24 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 13/16 input_kind=images sync_variant=0 sse_variant=1 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=26 released=26
+http_stop_round: 13/16 singleton_decode_steps=65 generated=143 decode_calls=91 decode_requests=117 status=PASS
+service_round: 13/16 batch=2 accepted=26 completed=26 released=26 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 14/16 input_kind=images sync_variant=1 sse_variant=0 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=28 released=28
+http_stop_round: 14/16 singleton_decode_steps=70 generated=154 decode_calls=98 decode_requests=126 status=PASS
+service_round: 14/16 batch=2 accepted=28 completed=28 released=28 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 15/16 input_kind=images sync_variant=0 sse_variant=1 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=30 released=30
+http_stop_round: 15/16 singleton_decode_steps=75 generated=165 decode_calls=105 decode_requests=135 status=PASS
+service_round: 15/16 batch=2 accepted=30 completed=30 released=30 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+http_mixed_round: 16/16 input_kind=images sync_variant=1 sse_variant=0 positions_match=true cache_match=true release_order_match=true reported_workspace_bytes=98023168 row_pointer_tables=24 accepted=32 released=32
+http_stop_round: 16/16 singleton_decode_steps=80 generated=176 decode_calls=112 decode_requests=144 status=PASS
+service_round: 16/16 batch=2 accepted=32 completed=32 released=32 decode_workspaces=2 prefill_workspaces=1 executors_released=true sse_requests=1 status=PASS
+lifecycle_stop_policy: test-configured-token token=2744 short_tokens=3 long_tokens=8 model_eos=49279
+lifecycle_round: 1/2 refill=complete paired_decode_steps=4 accepted=3 completed=3 cancelled=0 released=3 generated=14 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+lifecycle_round: 2/2 refill=cancel paired_decode_steps=3 accepted=6 completed=5 cancelled=1 released=6 generated=27 reported_workspace_bytes=98023168 row_pointer_tables=24 status=PASS
+decoder_layers: 32
+vision_mode: full-tile
+prompt_mode: mixed-text-vision
+vision_gemv_path: q8-warp
+vision_attention_path: three-stage
+vision_reference_max_error: 0
+language_gemv_path: q8-warp
+visual_tokens: 64
+text_tokens: 18
+prompt_prefix_tokens: 6
+prompt_suffix_tokens: 12
+sequence_tokens: 82
+hidden_size: 960
+logits_maximum_error: 0.0001077651978
+logits_cosine_similarity: 1
+cpu_greedy_token: 378
+cuda_greedy_token: 378
+decode_performed: true
+decode_logits_maximum_error: 6.84261322e-05
+decode_logits_cosine_similarity: 1
+cpu_decode_greedy_token: 2443
+cuda_decode_greedy_token: 2443
+runtime_generated_tokens: 378,2443,2744,253,10059,2524,351,253
+runtime_generated_text:  The image shows a newspaper article with a
+runtime_context_positions: 89,89
+service_mode: true
+service_batch_size: 2
+generation_token_limit: 8
+service_sync_match: true
+service_stream_match: true
+service_metrics_match: true
+service_factory_calls: 32
+service_vision_batch_calls: 16
+service_vision_max_batch_size: 2
+service_async_prefill_group_calls: 16
+service_async_tensor_batch_requests: 144
+service_async_packed_prefill_calls: 16
+service_batch_match: true
+service_rejections_match: true
+service_batch_released: true
+service_model_batch_calls: 7
+service_tensor_batch_requests: 14
+service_prefill_group_calls: 1
+service_prefill_group_requests: 2
+service_batch_workspaces: 1
+service_packed_prefill_calls: 1
+service_prefill_workspaces: 1
+service_request_parse_image_decode_ms: 79.923669
+service_preprocess_ms: 180.960974
+service_vision_ms: 13643.35962
+service_embedding_composition_ms: 49.374052
+service_language_prefill_calls: 16
+service_language_prefill_requests: 32
+service_language_prefill_ms: 2148.07075
+service_language_decode_calls: 112
+service_language_decode_requests: 144
+service_language_decode_ms: 726.315187
+service_end_to_end_ms: 17066.02735
+service_serial_prefill_ms: 123.032797
+service_batched_prefill_ms: 133.283052
+context_positions: 83,83
+cpu_cuda_match: true

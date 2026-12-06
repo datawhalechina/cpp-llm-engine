@@ -116,6 +116,69 @@ VAL-MM-CUDA-16 保持问题 `What is in the picture?` 相同，图片分别使�
 
 本组只增加同网格不同图片的正确性与短期复用证据。单请求多图片、不同预处理网格、真实 TCP、不同提前停止长度及长时间压力仍需独立负载；没有新增性能 A/B，默认 Attention 保持 ThreeStage。
 
+## 不同停止长度、批次收缩与补位
+
+VAL-MM-CUDA-17 复用上一组已经验证的两份完整图文嵌入，直接通过 ServiceCore 调度真实 CUDA 批执行器。每条视觉路径先运行四轮原生停止配置的 HTTP 图片隔离检查，再运行独立的十六轮生命周期检查；这两部分使用不同的 ServiceCore，计数分别保存。
+
+生命周期 Runtime 显式将普通词元 `2744` 设为测试停止词元，模型自然 EOS 仍为 `49279`。前者来自 JPEG 参考的第三个输出，在 PPM 的八词元参考中不存在。CPU 以同一配置重新生成，分别得到 3 和 8 个词元；CUDA 保持真实 logits 和贪心采样，不强行改写输出。因此这里验证的是指定停止条件，而不是宣称模型在图片负载中自然生成了 EOS。
+
+每轮先准入两个请求，短请求在第三个输出后正常完成并释放。长请求独立继续一步，再补入使用 JPEG 嵌入的新 Context，实际覆盖 batch=2→1→2，并要求补位前后均出现双请求 Decode。奇数轮让补位请求完成三个词元，偶数轮在其第二个输出后取消。三个 Context 均以 82 个输入位置、90 容量创建；最终位置分别为短请求 84、长请求 89、补位请求 84 或 83。
+
+| 视觉路径 | 生命周期轮数 | 接收 / 正常完成 / 取消 / 释放 | 输出词元数 | Decode / Prefill 工作区 | 报告字节 | 行指针表 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ThreeStage | 16 | 48 / 40 / 8 / 48 | 216 | 2 / 1 | 98023168 | 24 |
+| WarpSoftmax | 16 | 48 / 40 / 8 / 48 | 216 | 2 / 1 | 98023168 | 24 |
+
+两条路径均通过，原始结果见 [baseline16.txt](./lifecycle/baseline16.txt)、[candidate16.txt](./lifecycle/candidate16.txt)。终态回收前记录位置，回收后核对执行器弱引用失效；正常请求匹配完整 CPU 参考，取消请求匹配前两个词元。每轮均检查累计生成数、完成与取消分别计数、全部释放且无失败或超时。奇偶两种补位终态构成预定周期，第二轮后工作区报告字节与行指针表数量没有增长。字节口径沿用前文，仅覆盖 Runner 报告的工作区，不是模型、请求 K/V 或整个设备显存。
+
+复现时使用多模态代码 README 的同问题不同图片命令，设置 `MULTIMODAL_CUDA_SERVICE_ROUNDS=4`、`MULTIMODAL_CUDA_GENERATION_TOKENS=8`，另设 `MULTIMODAL_CUDA_LIFECYCLE_ROUNDS=16`。直接程序参数为 `--lifecycle-rounds 16`，与第二图片选项配合；不满足对照条件时停止，不用其他输入静默替代。本次最终版本之前另有一轮三阶段十六轮建设检查通过，未重复计入上表。源码、辅助验收文件和资产校验值见 [source-snapshot.json](./lifecycle/source-snapshot.json)、[assets.sha256](./lifecycle/assets.sha256)。
+
+关闭新选项后的旧单图、单轮、四词元命令也通过，见 [legacy-single.txt](./lifecycle/legacy-single.txt)。严格编译和错误参数拒绝结果见 [validation-checks.json](./lifecycle/validation-checks.json)。
+
+本组覆盖设备执行与服务核心的短期生命周期。新增补位请求复用已验证的完整嵌入，并不重复发送 HTTP 图片请求；前置 HTTP 检查中的两个请求仍各生成八词元。不同停止长度的真实 HTTP 并发、模型自然 EOS、故障注入、不同网格和长时间压力需按各自条件验证。本组没有新增性能 A/B，默认 Attention 和生产停止配置均保持原样。
+
+## 不同停止长度的异步 HTTP 响应
+
+VAL-MM-CUDA-18 使用同问题不同图片的完整请求，单独验证异步 HttpAdapter、图片准备收集器、ServiceCore 与真实 CUDA Runner。每轮两个请求实际经过 JSON/Base64 解析、视觉组批和 Packed Prefill；HTTP 专用 Runtime 的测试停止词元为 `2744`，生成上限为 8，CPU 重新生成两份参考，输出长度分别为 3/8。主模型自然 EOS 仍为 `49279`，默认停止配置不变。
+
+每轮交换 JPEG/PPM 在 Completion 与 SSE 中的归属，核对普通响应的请求 ID 和完整词元数组，以及流式词元、步号、事件数量和停止事件。每个 Context 的最终位置按自身的生成长度核对，分别为 84/89；回收观察使用原子序号，要求短请求的执行器先于长请求回收。该序号记录资源销毁顺序，不代表客户端线程收到数据的先后时刻。
+
+| 视觉路径 | HTTP 轮数 | 完成 / 释放 | 输出词元数 | Decode 调用 / 请求步数 | 单请求 Decode 步数 | 报告字节 / 行指针表 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ThreeStage | 16 | 32 / 32 | 176 | 112 / 144 | 80 | 98023168 / 24 |
+| WarpSoftmax | 16 | 32 / 32 | 176 | 112 / 144 | 80 | 98023168 / 24 |
+
+两条路径均通过，见 [baseline16.txt](./http-stop/baseline16.txt)、[candidate16.txt](./http-stop/candidate16.txt)。本固定负载每轮有 7 次 Decode 模型调用、9 个请求步；批量最多为 2，因此其中 2 次调用处理双请求、5 次处理单请求，验证短请求结束后长请求继续执行。Runner 缓存 2 个 Decode 工作区和 1 个 Prefill 工作区，角色交换周期后报告字节及行指针表没有继续增长；字节口径沿用前文，不能替代整个模型和请求 K/V 的显存测量。
+
+复现时在同问题不同图片命令中设置 `MULTIMODAL_CUDA_HTTP_STOP_TOKEN=2744`、`MULTIMODAL_CUDA_SERVICE_ROUNDS=16`、`MULTIMODAL_CUDA_GENERATION_TOKENS=8`，双端 GEMV 为 `q8-warp`，依次选择两条视觉 Attention 路径。本次还同时设置 `MULTIMODAL_CUDA_LIFECYCLE_ROUNDS=2`，确认前节的执行层补位使用原生完整参考，仍分别通过一轮正常补位和一轮取消。它使用独立的 ServiceCore；每条路径额外的 6 个执行层请求、27 个词元未计入上表。
+
+默认 CPU 的 `embedding_request_service_test` 新增双客户端、3/8 输出与 Completion/SSE 互换测试；短请求在第三个词元输出合成 EOS，长请求按八词元上限完成，检查独立位置、终态和释放。套件现有 9 个用例、1215 项检查通过，CTest 连续 100 次通过，结果见 [cpu-repeat100.txt](./http-stop/cpu-repeat100.txt)。此项测试不依赖模型或 GPU，也不要求请求恰好被收集为同一个批次；真实设备组批由上表计数另行证明。
+
+关闭停止和生命周期扩展后的旧单图、单轮、四词元命令也通过，见 [legacy-single.txt](./http-stop/legacy-single.txt)。当前源码差异、额外辅助文件及模型、输入和可执行文件校验值见 [source-snapshot.json](./http-stop/source-snapshot.json)、[assets.sha256](./http-stop/assets.sha256)。
+
+本组覆盖进程内 HTTP 准备、异步响应、不同停止长度和资源释放；没有建立 TCP socket，也未在长请求仍运行时通过 HTTP 补入第三个图片请求。模型自然 EOS、真实网络补位、不同网格及长时间压力仍需独立负载。这里没有新增性能 A/B 或默认 Attention 采用结论。
+
+## 完整 HTTP 图片请求补位
+
+VAL-MM-CUDA-19 使用两个初始图文请求，在短请求释放后再发送第三个完整 JSON/Base64 图片请求。前两个请求仍交换 Completion/SSE 的图片归属，第三个请求复用短图内容，但具有新请求 ID、独立图片准备结果、Context 和 K/V，验证其普通 Completion 响应。固定输出长度为 3/8/3，每轮共三个请求，最多同时运行两个。
+
+为固定交接顺序，验收在真实 CUDA Runner 外增加条件变量包装器：短请求释放后，长请求再独立 Decode 一步，位置达到 85；包装器在下一步暂停。主线程确认短执行器弱引用失效、长 Context 仍存活，再发第三个 HTTP 请求，让它实际完成图片解析、单图视觉执行和嵌入构造。当 `AsyncServiceSnapshot::queued_submissions` 为 1 时恢复模型步，要求新旧请求真实共同 Decode。暂停点不改写 logits 或 Runtime，30 秒只是等待失败的保护，不是性能门槛。
+
+| 视觉路径 | 轮数 | 完成 / 释放 | 输出词元数 | 视觉批次 | Decode 调用 / 请求步 | 补位后的双请求 Decode |
+| --- | --- | --- | --- | --- | --- | --- |
+| ThreeStage | 16 | 48 / 48 | 224 | 32 | 112 / 176 | 每轮 2 次 |
+| WarpSoftmax | 16 | 48 / 48 | 224 | 32 | 112 / 176 | 每轮 2 次 |
+
+两条路径全部通过，原始输出见 [baseline16.txt](./http-refill/baseline16.txt)、[candidate16.txt](./http-refill/candidate16.txt)。每轮视觉准备实际分为两图、单图两批；语言 Prefill 分为一次初始 Packed Prefill 和一次补位 Context Prefill。每轮 7 次 Decode 调用处理 11 个请求步，其中 4 次双请求、3 次单请求调用。初始短请求及补位请求的最终位置均为 84，长请求为 89，各自词元与 CPU 参考一致；无失败、取消或超时，最终提交缓冲、等待和运行集合均排空。
+
+Runner 保留 2 个 Decode 工作区、1 个 Prefill 工作区；报告字节为 98023168，行指针表 24，角色交换周期后的轮次均未增长。字节范围仍为前文的 Runner 工作区口径，不是整个模型或设备显存。更早四轮建设检查通过，见 [initial-baseline4.txt](./http-refill/initial-baseline4.txt)，未重复计入上表。
+
+复现时使用同问题不同图片的停止验收命令，设置 `MULTIMODAL_CUDA_HTTP_STOP_TOKEN=2744`、`MULTIMODAL_CUDA_HTTP_REFILL=1`、服务轮数 16、生成预算 8，双端 GEMV 为 `q8-warp`，依次选择两条视觉路径。本组关闭独立执行层附加轮次（`MULTIMODAL_CUDA_LIFECYCLE_ROUNDS=0`），以保持计数单一。源码差异、辅助文件和输入、二进制校验值见 [source-snapshot.json](./http-refill/source-snapshot.json)、[assets.sha256](./http-refill/assets.sha256)。
+
+`queued_submissions` 在快照锁内读取尚未准入的提交缓冲；已准入的 waiting/running 与服务计数仍按最近完成的调度步发布。默认 CPU 的异步服务测试用被条件变量暂停的执行器检查缓冲可单独观察，恢复后两请求均准入并释放；6 个用例、80 项检查通过，CTest 连续 100 次通过，见 [cpu-suite.txt](./http-refill/cpu-suite.txt)、[cpu-repeat100.txt](./http-refill/cpu-repeat100.txt)。关闭扩展后的旧四词元服务命令也通过，见 [legacy-single.txt](./http-refill/legacy-single.txt)；严格编译和错误参数拒绝见 [validation-checks.json](./http-refill/validation-checks.json)。
+
+本组覆盖进程内 HttpAdapter、真实图片准备和受控补位，不含 TCP socket。模型在补位图片准备时被暂停，因此这些耗时不能用于证明自然到达负载下的准备/解码重叠或性能收益；真实网络、背压和长时间压力仍需独立负载。默认 Attention、生产停止配置和调度策略保持原样。
+
 ## 复现与资产
 
 ```bash

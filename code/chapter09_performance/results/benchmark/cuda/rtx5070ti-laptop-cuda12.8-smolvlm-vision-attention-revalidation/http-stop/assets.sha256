@@ -1,0 +1,6 @@
+65a80e78b4d3f38bc7b0d5a577fdfd1fdaee1c011d8d6b4e0374ce44c4191a35  /tmp/cpp-llm-multimodal-cuda/multimodal_cuda_smolvlm_context_inspect
+f8870fd315774165bd10bd8f83f7421a2c95973b0f220c843de92f2eeca96570  /tmp/cpp-llm-engine-http-stop-cpu/embedding_request_service_test
+d1eb8b6b23979205fdf63703ed10f788131a3f812c7b1f72e0119d5d81295150  llama.cpp/models/smolvlm-500m/mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+9d4612de6a42214499e301494a3ecc2be0abdd9de44e663bda63f1152fad1bf4  llama.cpp/models/smolvlm-500m/SmolVLM-500M-Instruct-Q8_0.gguf
+2dff664c0c8aaea18aff8cbe7e868845b775e90cdd7a0bac98df709b131deaa3  llama.cpp/tools/mtmd/test-1.jpeg
+15ad661e5a579cbe4c99f207871db9be5ab582b040a961d7ec42bad7aff6d561  code/multimodal/tests/fixtures/two_by_two.ppm
