@@ -23,6 +23,6 @@ bash "${quality_gate}" \
 echo "[fault-injection] serving terminal release"
 bash "${quality_gate}" \
     code/chapter10_serving \
-    '^(chapter10_terminal_release_test|chapter10_http_contract_test|chapter10_async_service_test|chapter10_request_preparer_test)$'
+    '^(chapter10_service_core_test|chapter10_terminal_release_test|chapter10_http_contract_test|chapter10_async_service_test|chapter10_request_preparer_test)$'
 
 echo "[fault-injection] passed"

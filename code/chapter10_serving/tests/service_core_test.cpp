@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -76,6 +77,13 @@ private:
 
 class RecordingBatchRunner final : public chapter06_generation::ExecutorBatchRunner {
 public:
+    bool bind_request(
+        const std::shared_ptr<chapter06_generation::RequestModelExecutor>&,
+        std::size_t, std::string*) const override {
+        ++bindings;
+        return true;
+    }
+
     bool decode_batch(
         const std::vector<std::shared_ptr<chapter06_generation::RequestModelExecutor>>&
             executors,
@@ -102,7 +110,27 @@ public:
     }
 
     mutable std::size_t calls = 0;
+    mutable std::size_t bindings = 0;
     mutable std::size_t max_batch_size = 0;
+};
+
+class ExecutorAlias final : public chapter06_generation::RequestModelExecutor {
+public:
+    explicit ExecutorAlias(std::shared_ptr<RequestModelExecutor> executor)
+        : executor_(std::move(executor)) {}
+    RequestModelExecutor* underlying_executor() override {
+        return executor_->underlying_executor();
+    }
+    bool prefill(const chapter06_generation::TokenSequence& prompt,
+                 chapter06_generation::Logits* logits, std::string* error) override {
+        return executor_->prefill(prompt, logits, error);
+    }
+    bool decode(chapter06_generation::TokenId token,
+                chapter06_generation::Logits* logits, std::string* error) override {
+        return executor_->decode(token, logits, error);
+    }
+private:
+    std::shared_ptr<RequestModelExecutor> executor_;
 };
 
 class PrefixLifecycleRunner final : public chapter06_generation::ExecutorBatchRunner {
@@ -232,6 +260,40 @@ int main() {
         CPP_LLM_CHECK_EQ(suite, service.waiting_size(), 2U);
         CPP_LLM_CHECK_EQ(suite, service.metrics().peak_inflight, 2U);
         CPP_LLM_CHECK_THROWS(suite, std::invalid_argument, ServiceCore(1, 2));
+    });
+
+    suite.run("admission rejects Request and underlying executor aliases before binding", [&] {
+        for (bool running : {false, true}) {
+            for (int alias = 0; alias < 3; ++alias) {
+                GenerationConfig config;
+                config.max_new_tokens = 3;
+                Runtime runtime(config);
+                GreedySampler sampler;
+                RecordingBatchRunner runner;
+                ServiceCore service(3, 1, {}, {}, {}, &runner);
+                Request first({1}), second({2});
+                auto executor = std::make_shared<BatchTestExecutor>(5);
+                auto other = std::make_shared<BatchTestExecutor>(6);
+                CPP_LLM_REQUIRE(suite, service.admit(1, first, sampler, executor).accepted());
+                if (running) service.dispatch_step(runtime, 2);
+                const auto position = executor->execution_state().committed_tokens;
+                std::shared_ptr<RequestModelExecutor> reused = alias == 0 ? other
+                    : alias == 1 ? std::static_pointer_cast<RequestModelExecutor>(executor)
+                                 : std::make_shared<ExecutorAlias>(executor);
+                const auto result = service.admit(2, alias == 0 ? first : second, sampler, reused);
+                CPP_LLM_CHECK(suite, result.status == AdmissionStatus::invalid_request);
+                CPP_LLM_CHECK_EQ(suite, runner.bindings, 1U);
+                CPP_LLM_CHECK_EQ(suite, service.inflight_size(), 1U);
+                CPP_LLM_CHECK_EQ(suite, service.metrics().invalid_total, 1U);
+                CPP_LLM_CHECK(suite, !first.terminal() && !second.terminal());
+                CPP_LLM_CHECK_EQ(suite, executor->execution_state().committed_tokens, position);
+                CPP_LLM_REQUIRE(suite, service.admit(3, second, sampler, other).accepted());
+                service.cancel(1);
+                service.cancel(3);
+                CPP_LLM_CHECK_EQ(suite, service.release_terminal(), 2U);
+                CPP_LLM_CHECK_EQ(suite, service.metrics().accepted_total, 2U);
+            }
+        }
     });
 
     suite.run("service submits running requests to chapter08 one step at a time", [&] {

@@ -37,14 +37,14 @@
 
 ## 在执行前完成准入
 
-准入回答“服务能否接管这个请求”。`ServiceCore::admit()` 先检查 request ID、请求状态和实例容量，再把请求加入 waiting 队列；模型是否在当前 step 执行由 Chapter08 决定。
+准入回答“服务能否接管这个请求”。`ServiceCore::admit()` 先检查 request ID、请求状态和实例容量，再检查 Request 与底层执行器身份。waiting 或 running 已持有的 Request、Executor 只能属于一个服务条目；即使用不同包装对象访问同一个执行器，也会在绑定数据面之前被拒绝，原请求保持原样。检查通过才加入 waiting 队列；模型是否在当前 step 执行由 Chapter08 决定。
 
 | 结果 | 条件 | HTTP 常见映射 |
 | --- | --- | --- |
 | `Accepted` | 请求合法且容量足够 | 进入同步或流式处理 |
 | `DuplicateId` | 活跃集合中已有同 ID | `409 Conflict` |
 | `QueueFull` | waiting + running 达到上限 | `429 Too Many Requests` |
-| `InvalidRequest` | 请求已终止或参数不合法 | `400 Bad Request` |
+| `InvalidRequest` | 请求已终止、参数不合法，或复用服务已持有的 Request/底层执行器 | `400 Bad Request` |
 | `ExecutorUnavailable` | 绑定回调异常，或服务在资源释放失败后停止准入 | `503 Service Unavailable` |
 
 | 容量限制 | 保护的资源 | 生效位置 |

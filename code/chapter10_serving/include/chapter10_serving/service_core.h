@@ -97,6 +97,8 @@ public:
         chapter08_scheduling::PriorityAgingConfig priority_config = {},
         const chapter06_generation::ExecutorBatchRunner* batch_runner = nullptr);
 
+    // Request and underlying Executor identities stay exclusive until terminal release.
+    // Alias rejection leaves both the existing and incoming Request unchanged.
     AdmissionResult admit(
         std::size_t request_id,
         chapter06_generation::Request& request,

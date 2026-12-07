@@ -85,6 +85,18 @@ AdmissionResult ServiceCore::admit(
     std::string bind_error;
     std::size_t estimated_cached_prefix = 0;
     try {
+        const auto* identity = executor == nullptr ? nullptr : executor->underlying_executor();
+        const auto aliases = [&](const Entry& entry) {
+            return entry.request == &request ||
+                (identity != nullptr && entry.executor != nullptr &&
+                 entry.executor->underlying_executor() == identity);
+        };
+        if ((executor != nullptr && identity == nullptr) ||
+            std::any_of(waiting_.begin(), waiting_.end(), aliases) ||
+            std::any_of(running_.begin(), running_.end(), aliases)) {
+            ++metrics_.invalid_total;
+            return {AdmissionStatus::invalid_request};
+        }
         if (executor != nullptr && batch_runner_ != nullptr &&
             !batch_runner_->bind_request(executor, request_id, &bind_error)) {
             request.mark_failed(bind_error.empty() ? "executor request binding failed" : bind_error);
@@ -310,8 +322,11 @@ std::size_t ServiceCore::release_terminal() {
                     try {
                         if (batch_runner_ != nullptr) {
                             batch_runner_->release_request(entry.request_id);
-                        } else if (block_pool_ != nullptr) {
-                            block_pool_->release(entry.request_id);
+                        } else if (block_pool_ != nullptr &&
+                                   block_pool_->contains(entry.request_id)) {
+                            if (!block_pool_->release(entry.request_id)) {
+                                throw std::runtime_error("KV resource release failed");
+                            }
                         }
                     } catch (...) {
                         ++metrics_.cleanup_errors_total;
