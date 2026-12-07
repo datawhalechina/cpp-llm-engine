@@ -203,12 +203,12 @@ Llama Decoder 使用独立的 RMSNorm 与 SwiGLU CUDA kernel，Residual 继续�
 
 Qwen3 CPU 路径已经证明 Loader、Tokenizer 和 Decoder 数学成立。CUDA 首层、28 层 Decoder、Runtime、真实文本 Generation 和 Serving 已通过真实 Qwen3 GGUF 验收：全层路径核对 hidden、逐层 K/V、logits、融合 Attention 与 Tensor Prefill，Runtime 路径继续检查请求级缓存、批次和前缀复用，文本与服务入口核对 BPE、反分词、HTTP/SSE 和终态释放。
 
-| 差异 | 已实现 | 后续验收 | 首个验收 |
+| 差异 | 已实现 | 已有真实模型验收 | 组件基线 |
 | --- | --- | --- | --- |
-| Q 投影宽度 | Decoder 按 `query_heads * head_dim` 分配 Q/Attention Context，输出投影再回到 hidden | 在真实 Qwen 权重上核对 hidden | 合成非对称 Q/KV 单层测试 |
-| Q/K Norm | 设备权重上传可选 `attn_q_norm`、`attn_k_norm`，Q/K Linear 后按 Head 归一化 | 核对真实首层 K/V 与 hidden | Q/K Norm CPU/CUDA golden |
-| RoPE 配对 | 公共请求、kernel 和层配置支持相邻维与 NeoX 半维配对 | 核对非零位置 Prefill/Decode | 两种布局的单/多位置测试 |
-| 模型准入 | `RealLlamaCudaModel` 根据 GGUF 接受 `llama` 与 `qwen3`，并读取显式头维；Factory 暴露实际架构与层数 | 用同一入口执行 28 层和 Runtime | Qwen3 首层真实模型对照 |
+| Q 投影宽度 | Decoder 按 `query_heads * head_dim` 分配 Q/Attention Context，输出投影再回到 hidden | 真实首层及 28 层 hidden/logits 对照 | 合成非对称 Q/KV 单层测试 |
+| Q/K Norm | 设备权重上传可选 `attn_q_norm`、`attn_k_norm`，Q/K Linear 后按 Head 归一化 | 真实首层 K/V、hidden 与全层结果 | Q/K Norm CPU/CUDA golden |
+| RoPE 配对 | 公共请求、kernel 和层配置支持相邻维与 NeoX 半维配对 | 多层 Prefill、Decode 与 Runtime 位置检查 | 两种布局的单/多位置测试 |
+| 模型准入 | `RealLlamaCudaModel` 根据 GGUF 接受 `llama` 与 `qwen3`，并读取显式头维；Factory 暴露实际架构与层数 | 28 层、Runtime、文本生成及服务入口 | Qwen3 首层真实模型对照 |
 
 运行 `bash code/engine/scripts/run_qwen3_cuda_first_layer.sh` 会加载真实 Qwen3 GGUF，并用 CPU 量化参考实现核对 CUDA hidden、K 和 V；RTX 5070 Ti Laptop / CUDA 12.8 的首层测试耗时约 `0.51 s`。同一环境下，28 层测试得到 `logits_max_error=4.95911e-05`，Runtime 验收耗时约 `0.77 s`，真实文本入口生成 `11 358 1366 311` 并还原为 `, I want to`，CUDA 服务组合验收耗时约 `0.80 s`。
 

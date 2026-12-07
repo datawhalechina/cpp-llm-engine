@@ -92,7 +92,7 @@ bash code/engine/scripts/run_real_cuda_generation.sh
 bash code/engine/scripts/run_real_cuda_serving.sh
 ```
 
-当前 CUDA 执行器工厂已实现 Chapter08 `ExecutorBatchRunner`。Decode batch 把多个请求上下文的 hidden 打包为批量 Tensor，共享 RMSNorm、QKV/输出投影、FFN 和 LM Head；RoPE 使用每请求位置，Attention 根据 Context 访问连续 K/V 或各自页表映射的分页 payload。整批失败会恢复所有 Context，错误 position、请求绑定或未预留槽位在执行前拒绝。
+当前 CUDA 执行器工厂已实现 Chapter08 `ExecutorBatchRunner`。Decode batch 把多个请求上下文的 hidden 打包为批量 Tensor，共享 RMSNorm、QKV/输出投影、FFN 和 LM Head；RoPE 使用每请求位置，Attention 根据 Context 访问连续 K/V 或各自页表映射的分页 payload。Runner 正常返回失败时恢复模型 Context，错误 position、请求绑定或未预留槽位在执行前拒绝；模型成功后的采样或页表提交异常则由 Chapter08 终止整组请求并清理外部缓存，不能当作 Context 可重试的完整回滚。
 
 连续和分页 CUDA Executor 的完整 prompt 都使用 `RealLlamaCudaContext::prefill_tokens()`，在请求级持久 Prefill workspace 中执行批量 embedding、多层 Tensor Prefill 和最终 logits；后续生成仍逐 token Decode。分页路径先按 BlockTable 预留整个 chunk，逐层写入共享设备 payload，并用多 Query 因果 Attention 直接读取离散物理块；完整 chunk 成功后才提交位置，失败则裁剪回调用前状态。
 
@@ -104,7 +104,7 @@ Chapter09 的真实 Attention 入口将命令行 `--attention-path three-stage|f
 
 EXP-GPU-16 使用该入口覆盖 batch 1/2、上下文 `16/128` 和 Decode `1/8` 步。Adaptive 在 batch 1 的 Tensor Batch 延迟降低约 `18.4%`～`23.1%`，在 batch 2 降低约 `12.9%`～`14.7%`；两轮反向执行顺序下全部 logits 最大误差为 `0`。该结果只支持当前小 batch、Q4_K TinyLlama 和 RTX 5070 Ti Laptop 环境，不直接外推其他模型或设备。
 
-执行器工厂按精确 batch size 缓存 `RealLlamaCudaBatchWorkspace`，复用 stream、cuBLAS handle、embedding rows、批量 hidden/logits 和 Decoder 中间 Tensor。同一工厂的批量调用由互斥锁串行保护；请求级位置和页表仍归各模型执行上下文所有，不进入 workspace。真实 Runtime 与 Service 测试覆盖双请求分页 batch、预留/提交分离、失败不推进和终态释放。融合 PagedAttention、跨 batch size 容量复用、并发 batch 和真实 socket server 尚未接入。
+执行器工厂按精确 batch size 缓存 `RealLlamaCudaBatchWorkspace`，复用 stream、cuBLAS handle、embedding rows、批量 hidden/logits 和 Decoder 中间 Tensor。同一工厂的批量调用由互斥锁串行保护；请求级位置和页表仍归各模型执行上下文所有，不进入 workspace。真实 Runtime 与 Service 测试覆盖双请求分页 batch、预留/提交分离、失败不推进和终态释放；融合在线分页 Attention 已有显式候选。跨 batch size 容量复用和同一工厂并发 batch 仍属后续扩展。Socket 验收由具体模型与 Transport 的组合入口证明，不能把一个模型的网络结果推广到 SmolVLM 图片服务。
 
 `EmbeddingRequestExecutor` 接收 Core `DecoderEmbeddingSequence` 和每请求 `DecoderExecutionContext`，把预计算 embedding 适配为 Chapter06 `RequestModelExecutor`。Request 中的 prompt position 只承担序列长度和调度计数，真实 hidden values 由 Context 消费；prefill 成功后适配器立即释放 embedding storage，decode 继续使用同一 Context 和既有 KV 生命周期。`decoder_context()` 返回不转移所有权的底层 Context 指针，供类型匹配的 `ExecutorBatchRunner` 校验位置并执行批量 Decode；Context 的生命周期仍由 Executor 管理。`CudaEmbeddingBatchRunner` 实现该交接，按 batch 大小缓存工作区并调用真实 Llama CUDA batch。默认测试用合成 Context 验证 Runtime 生成、长度校验、错误传播、类型交接点与释放，不要求多模态模型文件。
 

@@ -15,8 +15,9 @@
 | 深度 | 纳入内容 | 验收要求 |
 | --- | --- | --- |
 | 主线实现 | TinyLlama GGUF、Tokenizer、CPU Decoder、Runtime、量化、性能证据和 HTTP/SSE | CPU 可运行；默认回归不依赖模型、网络或 GPU |
-| 扩展实现 | 单卡 NVIDIA GPU backend、SmolVLM 多模态 CPU 路径与 CUDA 视觉组件 | 先有 CPU golden，再验证设备或多模态增量 |
-| 教学设计 | Paged KV、Radix Cache、LPM、Overlap Scheduling、结构化输出 | 给出数据结构、状态变化和最小实验 |
+| 扩展实现 | Qwen3、Qwen1.5-MoE CPU、DeepSeek CPU/CUDA、SmolVLM CPU 图文与 CUDA 生成/组批/服务 | 各能力按模型矩阵登记，先有参考结果，再验证设备或模态增量 |
+| 已实现策略 | 分页 K/V、Radix 前缀匹配与共享引用、连续批处理、在线 Softmax、MoE 分组及权重吸收 MLA | 组件、跨章交接、真实模型与性能结论分别验收；候选实现不等于默认策略 |
+| 设计与后续扩展 | 真实设备事件重叠、推测解码、结构化生成、激活/K/V 量化 | 随最小实现建立原理、失败语义和验收，原型或规划不能写成完整能力 |
 | 工程参照 | 多进程、模型并行、Prefill/Decode 分离、Expert Parallel、集群 KV | 说明生产问题、约束和源码坐标 |
 | 非目标 | 训练、反向传播、全部模型格式、生产集群和多租户运维 | 不进入主线实现承诺 |
 
@@ -32,15 +33,17 @@
 | Chapter05 | 量化表示、解码、Quantized Linear 和 backend 选择 |
 | Chapter06 | Request、Prefill/Decode、Token History、采样和单请求 Runtime |
 | Chapter07 | Block Pool、BlockTable、分页 K/V 和缓存事务 |
-| Chapter08 | 请求队列、优先级、Continuous Batching、Overlap 和 Tensor batch |
+| Chapter08 | 运行集合的单步选择、优先级、Continuous Batching、计划快照校验和 Tensor batch |
 | Chapter09 | Correctness、benchmark、profiling、瓶颈归因和 A/B 决策 |
-| Chapter10 | ServiceCore、worker、HTTP/SSE、metrics 和资源生命周期 |
+| Chapter10 | 准入与等待队列、异步 ServiceCore、worker、HTTP/SSE、metrics 和资源生命周期 |
 | `code/core` | 跨章节、设备无关的稳定契约 |
 | `code/engine` | 真实模型与章节资产集成 |
 | `code/cuda` | 单卡 CUDA backend 和设备资源契约 |
 | `code/multimodal` | 图片输入、Vision Encoder、Projector 和 embedding 拼接 |
 | Guides / Reference | 可变学习计划；统一术语、公式、资产和框架坐标 |
 | Maintenance | 定位、模板、教学资产和代码审核规则 |
+
+能力矩阵以 `code/testing/model_capabilities.json` 与 `source/reference/model_support.md` 为同一份状态的机器和学习者视图。登记时分开表达实现/正确性、默认策略与性能结论、输入范围和环境前置条件；本地缺模型或候选没有加速，均不能单独作为功能“部分完成”的依据。默认 CI 验证 CPU 与文档，真实模型、GPU 和网络组合按专项入口记录，不能用默认 CI 通过替代这些验收。
 
 ## 结构调整条件
 

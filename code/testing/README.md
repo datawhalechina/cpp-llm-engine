@@ -52,4 +52,4 @@ npm run test:release-contracts
 
 日常修改先运行所属章节入口；默认回归不下载模型、不访问网络、不要求 GPU。真实 GGUF、CUDA、Socket 和性能实验按 [`USAGE.md`](../../USAGE.md) 的专项入口执行，提交要求见 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)。
 
-`test:fault-injection` 对公共注入器、Chapter08 缓存事务和 Chapter10 终态释放执行严格警告与 UBSan。需要同时检查地址错误时设置 `CPP_LLM_ENABLE_ASAN=1`；该专项门禁会重复构建三个最小测试范围，适合修改失败恢复或所有权代码后运行。
+`test:fault-injection` 对公共注入器、Chapter07 分配与前缀清理、Chapter08 缓存事务，以及 Chapter10 异步服务、准备器和终态释放执行严格警告与 UBSan。需要同时检查地址错误时设置 `CPP_LLM_ENABLE_ASAN=1`；该专项门禁会重复构建四个最小测试范围，适合修改失败恢复或所有权代码后运行。模型能力检查还逐项核对机器登记与正文六阶段状态，不能替代真实模型和设备执行。
