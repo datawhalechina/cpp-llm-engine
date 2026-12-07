@@ -38,6 +38,7 @@ public:
     virtual bool reserve(std::size_t request_id, std::size_t total_tokens) = 0;
     virtual bool commit_tokens(std::size_t request_id, std::size_t total_tokens) = 0;
     virtual bool trim_to_tokens(std::size_t request_id, std::size_t total_tokens) = 0;
+    // False may mean no table exists. Check contains() before treating it as cleanup failure.
     virtual bool release(std::size_t request_id) = 0;
     virtual BlockLocation locate(
         std::size_t request_id,

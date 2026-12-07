@@ -450,6 +450,46 @@ int main() {
         }
     });
 
+    suite.run("second commit failure preserves shared prefixes until terminal release", [&] {
+        GenerationConfig config;
+        config.max_new_tokens = 3;
+        Runtime runtime(config);
+        GreedySampler sampler;
+        Request a({1}), b({1});
+        auto first = std::make_shared<testing::FixedTokenExecutor>(5);
+        auto second = std::make_shared<testing::FixedTokenExecutor>(6);
+        runtime.prefill_chunk(a, sampler, *first, 1);
+        runtime.prefill_chunk(b, sampler, *second, 1);
+        FailingPool pool;
+        CPP_LLM_REQUIRE(suite, pool.reserve(99, 1));
+        CPP_LLM_REQUIRE(suite, pool.commit_tokens(99, 1));
+        const auto blocks = pool.physical_blocks(99);
+        CPP_LLM_REQUIRE(suite, pool.pool.retain_blocks(blocks));
+        for (std::size_t id : {1U, 2U}) {
+            CPP_LLM_REQUIRE(suite, pool.pool.attach_shared_prefix(id, blocks, 1));
+        }
+        CPP_LLM_REQUIRE(suite, pool.release(99));
+        pool.fail_commit = pool.commit_calls + 2;
+        AdvancingRunner runner;
+        std::size_t events = 0;
+        const auto stats = ContinuousBatchScheduler{}.run_step(runtime,
+            {{1, &a, &sampler, first}, {2, &b, &sampler, second}}, 2, 0,
+            [&](std::size_t, TokenId, std::size_t) { ++events; }, &pool, 0, nullptr, &runner);
+        CPP_LLM_CHECK(suite, a.failed() && b.failed());
+        CPP_LLM_CHECK_EQ(suite, stats.generated_tokens, 0U);
+        CPP_LLM_CHECK_EQ(suite, events, 0U);
+        CPP_LLM_CHECK_EQ(suite, pool.free_blocks(), 7U);
+        CPP_LLM_CHECK_EQ(suite, pool.pool.block_ref_count(blocks.front()), 3U);
+        for (std::size_t id : {1U, 2U}) {
+            CPP_LLM_CHECK_EQ(suite, pool.token_count(id), 1U);
+            CPP_LLM_CHECK_EQ(suite, pool.capacity_tokens(id), 1U);
+            CPP_LLM_REQUIRE(suite, pool.release(id));
+        }
+        CPP_LLM_CHECK_EQ(suite, pool.pool.block_ref_count(blocks.front()), 1U);
+        CPP_LLM_REQUIRE(suite, pool.pool.release_retained_blocks(blocks));
+        CPP_LLM_CHECK_EQ(suite, pool.free_blocks(), pool.total_blocks());
+    });
+
     suite.run("callback failure occurs after the entire group commits", [&] {
         GenerationConfig config;
         config.max_new_tokens = 3;
