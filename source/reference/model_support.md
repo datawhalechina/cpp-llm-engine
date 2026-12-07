@@ -18,19 +18,23 @@ TinyLlama 固定 Llama 稠密基线，其余模型分别改变归一化与位置
 
 ## 当前模型状态
 
-“已验证”表示仓库存在可运行入口和固定断言；“部分完成”表示主链可运行，但仍有明确交接面未接入；“规划”表示已确定教学价值和准入顺序。
+“已验证”表示对应能力有可运行入口和固定断言，具体输入与验收范围见代码 README 和实验资产；“部分完成”表示该能力仍缺少明确交接面；“规划”表示尚未形成对应实现。表中的六项能力与机器登记逐项对应。
 
-| 模型 | 外部基线与加载 | CPU 生成 | CPU 批处理与服务 | CUDA 生成 | CUDA 批处理与服务 |
-| --- | --- | --- | --- | --- | --- |
-| TinyLlama 1.1B Chat | 已验证 | 已验证 | 已验证 | 已验证 | 已验证 |
-| Qwen3-0.6B | 已验证 | 已验证 | 已验证 | 已验证 | 已验证 |
-| Qwen1.5-MoE-A2.7B-Chat | 已验证 | 已验证 | 已验证 | 规划 | 规划 |
-| DeepSeek-V2-Lite | 已验证 | 已验证 | 已验证 | 已验证 | 已验证 |
-| SmolVLM-500M-Instruct | 部分完成 | 已验证 | 部分完成 | 已验证 | 部分完成 |
+模型文件需要本地准备，是运行前置条件；优化是否比基线更快，是性能结论。这两件事都不直接改变正确性能力状态。“已验证”也不表示每次默认 CI 都执行真实模型或 GPU，不能外推到任意输入、设备和生产负载。
 
-SmolVLM 的“部分完成”表示真实资产按需准备，JSON/Base64 图片输入、跨请求 CUDA Vision batch、语言服务生命周期以及双请求 Packed Prefill/Decode 组批已经验证；Packed Prefill 已通过结果、隔离和回滚检查，但性能证据尚不支持替换串行默认路径。Qwen1.5-MoE 当前以 CPU 分组路径为默认实现，CUDA 专家执行尚未进入支持矩阵。
+| 模型 | 外部基线 | 加载 | CPU 生成 | CPU 批处理与服务 | CUDA 生成 | CUDA 批处理与服务 |
+| --- | --- | --- | --- | --- | --- | --- |
+| <a id="model-tinyllama-1.1b"></a>TinyLlama 1.1B Chat | 已验证 | 已验证 | 已验证 | 已验证 | 已验证 | 已验证 |
+| <a id="model-qwen3-0.6b"></a>Qwen3-0.6B | 已验证 | 已验证 | 已验证 | 已验证 | 已验证 | 已验证 |
+| <a id="model-qwen15-moe-a2.7b"></a>Qwen1.5-MoE-A2.7B-Chat | 已验证 | 已验证 | 已验证 | 已验证 | 规划 | 规划 |
+| <a id="model-deepseek-v2-lite"></a>DeepSeek-V2-Lite | 已验证 | 已验证 | 已验证 | 已验证 | 已验证 | 已验证 |
+| <a id="model-smolvlm-500m"></a>SmolVLM-500M-Instruct | 已验证 | 已验证 | 已验证 | 部分完成 | 已验证 | 已验证 |
 
-机器可校验状态登记在 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/testing/model_capabilities.json"><code>model_capabilities.json</code></a>。运行 `npm run test:check-model-capabilities` 可检查状态词、入口文件和待办边界；该检查不下载模型，也不执行可选 GPU 路径。
+SmolVLM 的外部基线使用 [`run_smolvlm_cpu_baseline.sh`](https://github.com/datawhalechina/cpp-llm-engine/blob/main/scripts/workflows/run_smolvlm_cpu_baseline.sh) 调用 llama.cpp，检查固定图片回答并记录模型、mmproj、图片校验值。CPU 服务仍标为“部分完成”，因为现有服务基准接收准备好的图文输入，CPU JSON/Base64 图片请求准备尚未形成同等验收。CUDA 则已验证 JSON/Base64、同网格双图片视觉组批、图文生成、等长 Packed Prefill 和 Decode 组批，以及固定负载的停止、取消和补位。上述 HTTP 验收使用进程内适配器；不同网格、变长 Tensor Prefill 和真实 TCP 组合仍需分别验证。
+
+Packed Prefill 正确性已通过，性能证据尚不支持替换串行默认路径，因此保留为显式候选；这不把 CUDA 服务重新降为“部分完成”。Qwen1.5-MoE 当前以 CPU 分组路径为默认实现，CUDA 专家执行仍属于规划。
+
+机器可校验状态登记在 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/testing/model_capabilities.json"><code>model_capabilities.json</code></a>。运行 `npm run test:check-model-capabilities` 可检查状态词、入口文件、待办边界及本表六项状态的一致性；该检查不下载模型，也不执行可选 GPU 路径。
 
 ## 新模型怎样进入支持矩阵
 
@@ -62,7 +66,7 @@ TinyLlama 是默认模型，因为 Llama GGUF 字段、Tokenizer、22 层 Decode
 
 ### DeepSeek-V2-Lite 当前接入层级
 
-固定 Q2_K GGUF 约 6.43GB，包含 27 层、MLA 压缩 K/V、首层 Dense FFN 和后续 64 选 6 MoE。CPU 与 CUDA 已完成 Loader、Q2_K/IQ4_NL Linear、完整 Decoder、Generation Runtime、分页 MLA、跨请求专家分组和文本 HTTP/SSE。当前扩展重点是更长上下文与更大批量压力测试、并发 HTTP 事件循环和 MLA score kernel 优化；具体数值与 Nsight 结果见[实验资产索引](./experiment_assets.md)。
+固定 Q2_K GGUF 约 6.43GB，包含 27 层、MLA 压缩 K/V、首层 Dense FFN 和后续 64 选 6 MoE。CPU 与 CUDA 已完成 Loader、Q2_K/IQ4_NL Linear、完整 Decoder、Generation Runtime、跨请求专家分组和文本 HTTP/SSE。CPU Factory 使用连续压缩 Context，分页 MLA 目前有 CPU 组件和真实 CUDA 绑定，不能把 CUDA 完成状态直接套到 CPU Factory。后续扩展包括更长上下文、更大批量、异步网络组合及性能复测；已有权重吸收 MLA 和量化内核优化见[实验资产索引](./experiment_assets.md)。
 
 ### SmolVLM 多模态
 

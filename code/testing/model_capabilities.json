@@ -67,7 +67,7 @@
       "name": "SmolVLM-500M-Instruct",
       "family": "Vision-language model",
       "capabilities": {
-        "external_baseline": { "state": "partial", "evidence": ["code/multimodal/scripts/run.sh"], "gap": "Optional local model and mmproj assets are required" },
+        "external_baseline": { "state": "verified", "evidence": ["scripts/workflows/run_smolvlm_cpu_baseline.sh"] },
         "loader": { "state": "verified", "evidence": ["code/multimodal/scripts/run.sh"] },
         "cpu_model_generation": { "state": "verified", "evidence": ["code/multimodal/scripts/run.sh"] },
         "cpu_batch_serving": { "state": "partial", "evidence": ["code/multimodal/scripts/run_real_service_benchmark.sh"], "gap": "The CPU service benchmark uses prepared multimodal inputs; JSON/Base64 request preparation is validated on the CUDA service path" },
