@@ -32,22 +32,27 @@ features:
 
 ## 教程主线
 
-这套教程按一条推理引擎主线往前推进，而不是按主题合集散着讲。
+从真实模型基线开始，逐章连接模型加载、计算、生成、缓存、调度和服务。点击章节名称先读导读，再从“代码与运行”查看代码架构、源码位置、运行命令和测试；代码入口会打开 GitHub。需要补充 C++ 与工程基础时，先按需学习 Foundation。
 
-| 阶段 | 主要职责 |
-| --- | --- |
-| `chapter01` | 模型文件、分词器与权重加载 |
-| `chapter02` - `chapter03` | 张量语义、算子和计算后端 |
-| `chapter04` - `chapter06` | 解码器、量化与生成运行时 |
-| `chapter07` | K/V Cache 与内存管理 |
-| `chapter08` | 调度与批处理 |
-| `chapter09` | 性能证据、瓶颈归因与优化决策 |
-| `chapter10` | 服务核心、HTTP/SSE 与资源释放 |
+| 章节与正文 | 学习内容 | 代码与运行 |
+| --- | --- | --- |
+| [Foundation：工程基础](/foundation/intro) | C++ 所有权、构建、测试与基础练习 | [练习说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/README.md) |
+| [Chapter00：快速开始](/chapter00_quickstart/intro) | 环境准备与真实模型推理基线 | [代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter00_quickstart/README.md) |
+| [Chapter01：模型加载](/chapter01_tensor_loader/intro) | 模型文件、分词器与权重加载 | [代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/README.md) |
+| [Chapter02：张量](/chapter02_tensor_ops/intro) | 张量形状、视图与内存管理 | [代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter02_tensor_ops/README.md) |
+| [Chapter03：算子与后端](/chapter03_matmul/intro) | 矩阵乘法、算子接口与计算后端 | [代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter03_matmul/README.md) |
+| [Chapter04：解码器](/chapter04_attention/intro) | Attention、前馈网络与 Decoder | [代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/README.md) |
+| [Chapter05：量化](/chapter05_quantization/intro) | 量化格式、反量化与量化计算 | [代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/README.md) |
+| [Chapter06：生成运行时](/chapter06_generation/next/intro) | 请求状态、预填充、解码与采样 | [代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter06_generation/README.md) |
+| [Chapter07：缓存](/chapter07_kv_cache/next/intro) | 分页 K/V、共享前缀与资源管理 | [代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter07_kv_cache/README.md) |
+| [Chapter08：调度](/chapter08_scheduling/next/intro) | 调度与批处理 | [代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter08_scheduling/README.md) |
+| [Chapter09：性能](/chapter09_performance/next/intro) | 性能证据、瓶颈归因与优化决策 | [代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter09_performance/README.md) |
+| [Chapter10：推理服务](/chapter10_serving/next/intro) | 服务核心、HTTP/SSE 与资源释放 | [代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter10_serving/README.md) |
 
-完成主线后，按需查阅 `reference` 和 `guides`：
+学习过程中可按需查阅：
 
-- `reference` 讲概念解释、术语和生态对照
-- `guides` 讲构建、环境、迁移和工程方法
+- [学习指南（Guides）](/guides/README)：选择 CPU、GPU 或多模态学习路线，准备运行环境。
+- [参考资料（Reference）](/reference/README)：查阅系统架构、模型支持、术语、公式和实验资产。
 
 想先看训练框架、推理引擎和服务怎样分工，可以直接进[系统与执行架构](/reference/architecture)。
 
