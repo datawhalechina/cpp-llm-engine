@@ -1,6 +1,6 @@
 ### Task4 · 量化误差与数值对照
 
-对应 **Chapter05**。Task3 搞清了 Decoder 长什么样，这周回答：权重存成整数之后，怎么还能算对？
+对应 [Chapter05](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter05_quantization/intro.md)。Task3 搞清了 Decoder 长什么样，这周回答：权重存成整数之后，怎么还能算对？
 
 大概 **7–10 小时**。要手算、写一个小量化程序；**不用**自己写 Q4_K 解包内核。
 
@@ -19,9 +19,21 @@
 
 ### 先读什么
 
-必读：05.1、05.4、05.5、05.6。
+必读（按顺序点开即可）：
 
-源码不用改，但要能找到入口：反量化 / 量化 Linear 相关文件（比如 `dequantize_op.cpp`、`q4k_kernel.cpp`，以你仓库里实际文件名为准）。
+1. [05.1 量化基础](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter05_quantization/01_quantization_basics.md)
+2. [05.4 反量化算子](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter05_quantization/04_dequantize_op.md)
+3. [05.5 量化线性层](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter05_quantization/05_linear_with_quant.md)
+4. [05.6 精度验证](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter05_quantization/06_accuracy_validation.md)
+
+可选导读：[Chapter05 导读](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter05_quantization/intro.md)。
+
+源码不用改，但要能找到入口：反量化 / 量化 Linear 相关文件（可从 [Chapter05 代码目录](https://github.com/datawhalechina/cpp-llm-engine/tree/main/code/chapter05_quantization) 找，常见如 `dequantize_op.cpp`、`q4k_kernel.cpp`，以仓库实际文件名为准）。
+
+有余力再看：
+
+- [05.2 扩展张量](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter05_quantization/02_extend_tensor.md)
+- [05.3 加载量化权重](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter05_quantization/03_load_quantized_weights.md)
 
 ---
 
@@ -38,7 +50,7 @@ CPP_LLM_ENGINE_MODEL_PATH="/你的路径/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf" \
 bash code/chapter05_quantization/scripts/run_real_decoder.sh
 ```
 
-如果 llama.cpp 不在默认位置，按脚本说明设置 `LLAMA_CPP_ROOT`、`LLAMA_CPP_BUILD_DIR`。
+如果 llama.cpp 不在默认位置，按脚本说明设置 `LLAMA_CPP_ROOT`、`LLAMA_CPP_BUILD_DIR`。也可对照：[Chapter05 代码 README](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/README.md)。
 
 两段都过，截图留着。
 

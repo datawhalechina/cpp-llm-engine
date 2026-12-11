@@ -1,6 +1,6 @@
 ### Task5 · 生成循环与分页 K/V
 
-对应 **Chapter06 + Chapter07**。Decoder 会算了，这周把它接成「一个请求怎么把字一个个吐出来」，以及历史 K/V 怎么按页存。
+对应 [Chapter06](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter06_generation/next/intro.md) + [Chapter07](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter07_kv_cache/next/intro.md)。Decoder 会算了，这周把它接成「一个请求怎么把字一个个吐出来」，以及历史 K/V 怎么按页存。
 
 这周内容最多，预计 **8–12 小时**。可以拆两天做：先生成，再分页。
 
@@ -19,11 +19,37 @@
 
 ### 先读什么
 
-必读：06.1～06.8，07.1～07.5。
+#### Chapter06（生成）
 
-源码顺着函数名找就行：生成循环（runtime 一类）、`block_table`、`paged_kv_cache`（以仓库实际文件名为准）。
+1. [06.1 请求契约](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter06_generation/next/01_request_contract.md)
+2. [06.2 Prefill 与 Decode](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter06_generation/next/02_prefill_decode.md)
+3. [06.3 单请求生成循环](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter06_generation/next/03_single_request_loop.md)
+4. [06.4 请求生命周期](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter06_generation/next/04_request_lifecycle.md)
+5. [06.5 采样与停止](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter06_generation/next/05_sampling_stop.md)
+6. [06.6 词元历史与模型 K/V](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter06_generation/next/06_single_request_kv_semantics.md)
+7. [06.7 流式输出与错误](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter06_generation/next/07_streaming_errors.md)
+8. [06.8 真实单请求生成](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter06_generation/next/08_real_tinyllama_generation.md)
 
-前缀复用、框架对照有余力再看。
+导读：[Chapter06 导读](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter06_generation/next/intro.md)
+
+#### Chapter07（分页 K/V）
+
+1. [07.1 K/V 基线](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter07_kv_cache/next/01_kv_baseline.md)
+2. [07.2 块表与映射](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter07_kv_cache/next/02_block_mapping.md)
+3. [07.3 分页事务](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter07_kv_cache/next/03_paged_transaction.md)
+4. [07.4 分页 Attention](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter07_kv_cache/next/04_paged_attention.md)
+5. [07.5 真实模型迁移](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter07_kv_cache/next/05_real_model_migration.md)
+
+导读：[Chapter07 导读](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter07_kv_cache/next/intro.md)
+
+源码可从这些目录找：
+
+- [Chapter06 代码](https://github.com/datawhalechina/cpp-llm-engine/tree/main/code/chapter06_generation)
+- [Chapter07 代码](https://github.com/datawhalechina/cpp-llm-engine/tree/main/code/chapter07_kv_cache)
+
+常见文件名：生成循环（runtime 一类）、`block_table`、`paged_kv_cache`（以仓库实际文件名为准）。
+
+有余力再看：[07.6 生产扩展](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter07_kv_cache/next/06_production_extensions.md)、[06.9 框架对照](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter06_generation/next/09_framework_comparison.md)。
 
 ---
 

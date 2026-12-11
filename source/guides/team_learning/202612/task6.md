@@ -1,6 +1,6 @@
 ### Task6 · 调度与连续批处理
 
-对应 **Chapter08**。Task5 是「一个请求怎么跑完」；这周是「好几个请求一起抢资源时，下一步到底跑谁」。
+对应 [Chapter08](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter08_scheduling/next/intro.md)。Task5 是「一个请求怎么跑完」；这周是「好几个请求一起抢资源时，下一步到底跑谁」。
 
 预计 **7–10 小时**。要推演、写一个很小的调度器；**不用**上 CUDA，也 **不用** 搭 HTTP 服务。
 
@@ -19,9 +19,23 @@
 
 ### 先读什么
 
-必读：08.1～08.4。重叠调度、框架对照有余力再看。
+必读（按顺序点开即可）：
 
-源码重点看调度相关（如 `scheduler.cpp`）和真实 batch 测试入口。
+1. [08.1 调度规则与基线](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter08_scheduling/next/01_scheduler_baseline.md)
+2. [08.2 单步计划与连续批处理](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter08_scheduling/next/02_step_batching.md)
+3. [08.3 分块 Prefill 与优先级](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter08_scheduling/next/03_chunked_priority.md)
+4. [08.4 真实解码批次 / Tensor Batch](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter08_scheduling/next/04_tensor_batch.md)
+
+导读：[Chapter08 导读](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter08_scheduling/next/intro.md)
+
+源码重点看调度相关与真实 batch 测试入口，可从 [Chapter08 代码目录](https://github.com/datawhalechina/cpp-llm-engine/tree/main/code/chapter08_scheduling) 进入（如 `scheduler.cpp`，以仓库实际文件名为准）。脚本说明见 [Chapter08 代码 README](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter08_scheduling/README.md)。
+
+有余力再看：
+
+- [08.5 重叠调度](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter08_scheduling/next/05_overlap_scheduling.md)
+- [08.6 框架对照](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter08_scheduling/next/06_framework_comparison.md)
+
+整体路线也可对照：[CPU 六任务学习计划](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/guides/cpu_learning_plan.md)。
 
 ---
 

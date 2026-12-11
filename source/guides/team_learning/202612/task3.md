@@ -1,6 +1,6 @@
 ### Task3 · Decoder 结构与因果掩码
 
-对应 **Chapter04**。本周开始真正进入「一层 Decoder 在干什么」。
+对应 [Chapter04](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter04_attention/intro.md)。本周开始真正进入「一层 Decoder 在干什么」。
 
 大概需要 **6–9 小时**。会算一点形状、写一个很小的程序；**不用**自己从零写完整 Attention。
 
@@ -19,11 +19,20 @@
 
 ### 先读什么
 
-必读：Chapter04 的 04.1～04.6。
+必读（按顺序点开即可）：
 
-顺手翻一下源码结构（不用全懂）：`decoder_layer.cpp`、`attention_kernel.cpp`。
+1. [04.1 多头注意力](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter04_attention/01_multihead_attention.md)
+2. [04.2 层归一化与激活函数](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter04_attention/02_layernorm_and_activation.md)
+3. [04.3 前馈网络](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter04_attention/03_feedforward.md)
+4. [04.4 解码器层](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter04_attention/04_decoder_layer.md)
+5. [04.5 接入首层权重](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter04_attention/05_load_first_layer.md)
+6. [04.6 连接真实 TinyLlama 解码器](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter04_attention/06_real_tinyllama_decoder.md)
 
-MLA / FlashAttention / MoE 先不用啃，有余力再看。
+先看一眼本章导读也行：[Chapter04 导读](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter04_attention/intro.md)。
+
+顺手翻一下源码结构（不用全懂）：仓库里的 `decoder_layer.cpp`、`attention_kernel.cpp`（可从 [Chapter04 代码目录](https://github.com/datawhalechina/cpp-llm-engine/tree/main/code/chapter04_attention) 进去找）。
+
+MLA / FlashAttention / MoE，以及 [04.7 框架对照](https://github.com/datawhalechina/cpp-llm-engine/blob/main/source/chapter04_attention/07_framework_comparison.md) 先不用啃，有余力再看。
 
 ---
 
@@ -43,6 +52,8 @@ bash code/chapter04_attention/scripts/run.sh
 CPP_LLM_ENGINE_MODEL_PATH="/你的路径/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf" \
 bash code/chapter04_attention/scripts/run_real_structure.sh
 ```
+
+脚本说明也可对照：[Chapter04 代码 README](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/README.md)。
 
 两段都过，截图留着。
 
