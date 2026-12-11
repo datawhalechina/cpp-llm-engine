@@ -1,6 +1,8 @@
 import { defineConfig } from 'vitepress'
+import { siteBase } from './site.mjs'
 
 export default defineConfig({
+  base: siteBase,
   title: '从零构建 C++ LLM 推理引擎',
   description: '从 GGUF、Tensor、Decoder 到 KV Cache、调度与推理服务',
   lang: 'zh-CN',

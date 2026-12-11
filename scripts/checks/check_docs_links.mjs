@@ -10,6 +10,7 @@ import {
   statSync,
 } from 'node:fs'
 import { dirname, extname, join, relative, resolve } from 'node:path'
+import { siteBase } from '../../docs/.vitepress/site.mjs'
 
 const distDir = 'docs/.vitepress/dist'
 rmSync(distDir, { recursive: true, force: true })
@@ -164,12 +165,18 @@ if (linkMissing.length > 0) {
 
 function hrefToFile(href, fromFile) {
   if (!href || href.startsWith('#')) return null
-  if (/^(https?:|mailto:|tel:|data:)/.test(href)) return null
+  if (/^(https?:|mailto:|tel:|data:|\/\/)/.test(href)) return null
 
   const [rawPath] = href.split('#')
   if (!rawPath || rawPath.startsWith('javascript:')) return null
 
-  const normalized = decodeURIComponent(rawPath)
+  let normalized = decodeURIComponent(rawPath.split('?')[0])
+  if (normalized.startsWith('/')) {
+    if (!normalized.startsWith(siteBase)) {
+      throw new Error(`${fromFile}: link '${href}' is outside site base '${siteBase}'`)
+    }
+    normalized = `/${normalized.slice(siteBase.length)}`
+  }
 
   const basePath = normalized.startsWith('/')
     ? join(distDir, normalized.slice(1))
