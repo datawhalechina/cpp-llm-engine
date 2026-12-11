@@ -290,6 +290,7 @@ function createSidebar() {
           { text: 'CPU 六任务学习计划', link: '/guides/cpu_learning_plan' },
           { text: 'GPU 六任务学习计划', link: '/guides/gpu_learning_plan' },
           { text: '多模态六任务学习计划', link: '/guides/multimodal_learning_plan' },
+          { text: '202612 组队学习 Task3–6', link: '/guides/team_learning/202612/README' },
           { text: 'CUDA 安装与配置', link: '/guides/setup_cuda' },
           { text: 'Foundation 题库', link: '/exercises/foundation/README' },
           { text: '参考资料总入口', link: '/reference/README' },

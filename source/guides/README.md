@@ -7,6 +7,7 @@
 - [cpu_learning_plan.md](./cpu_learning_plan.md)：六个 CPU 主线任务和学习验收记录模板
 - [gpu_learning_plan.md](./gpu_learning_plan.md)：六个 GPU 扩展任务，从设备资源推进到真实模型服务
 - [multimodal_learning_plan.md](./multimodal_learning_plan.md)：六个多模态任务及验收入口；原理从[多模态扩展教程](../extensions/multimodal/intro.md)进入
+- [team_learning/202612/README.md](./team_learning/202612/README.md)：202612 组队学习 Task3–6 打卡任务稿
 - [setup_cuda.md](./setup_cuda.md)：CUDA 安装与配置
 - [vllm_service_quickstart.md](./vllm_service_quickstart.md)：用独立 Docker 容器体验 vLLM 的同步与流式服务
 
