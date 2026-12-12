@@ -1,0 +1,2 @@
+target_link_libraries(engine_demo PRIVATE foundation_engine)
+target_link_libraries(engine_test PRIVATE foundation_engine)
