@@ -1,0 +1,23 @@
+export const foundationSidebar = {
+  text: 'Foundation 基础准备',
+  collapsed: true,
+  items: [
+    { text: '导读', link: '/foundation/intro' },
+    { text: 'C++ 语法与工程知识地图', link: '/foundation/knowledge_map' },
+    { text: 'F00 C++ 就绪自测', link: '/foundation/00_cpp_readiness' },
+    { text: 'F01 C++ 基础', link: '/foundation/01_cxx_basics' },
+    { text: 'F02 CMake 与构建基础', link: '/foundation/02_cmake_build_basics' },
+    { text: 'F03 CUDA 与环境基础', link: '/foundation/03_cuda_environment_basics' },
+    { text: 'F04 调试与测试基础', link: '/foundation/04_debugging_testing_basics' },
+    { text: 'F05 面向对象与设计基础', link: '/foundation/05_oop_and_design_basics' },
+    { text: 'F06 数据结构与算法基础', link: '/foundation/06_data_structure_algorithm_basics' },
+    { text: 'F07 CUDA 常用库', link: '/foundation/07_cuda_common_libraries' },
+    { text: 'F08 从 PyTorch 概念映射到 C++', link: '/foundation/08_pytorch_to_cpp_bridge' },
+    { text: 'F09 组织最小 C++/CUDA 工程', link: '/foundation/09_minimal_cpp_cuda_project' },
+    { text: 'F10 进程、线程与同步异步基础', link: '/foundation/10_concurrency_basics' },
+    { text: 'F11 数值验证与正确性证据', link: '/foundation/11_numerical_validation' },
+    { text: 'F12 CUDA 资源与异步执行', link: '/foundation/12_cuda_resource_lifecycle' },
+    { text: 'F13 性能测量基础', link: '/foundation/13_performance_measurement' },
+    { text: '题目与作答', link: '/exercises/foundation/README' },
+  ],
+}

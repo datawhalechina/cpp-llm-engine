@@ -1,43 +1,38 @@
-# Maintenance 维护规则
+# 维护规则
 
-这里仅保存跨章节、长期有效的治理规则。普通学习者不需要阅读；贡献流程、测试命令和提交要求以仓库根目录的 [`CONTRIBUTING.md`](../../CONTRIBUTING.md) 为准。
+本目录保存教程范围、写作和代码质量的长期规则。贡献流程、验证命令与提交要求见[贡献指南](../../CONTRIBUTING.md)。
 
-## 权威文件
+## 定位与结构调整
 
-| 文件 | 负责的问题 |
+教程以中文和 C++ 为主线，帮助学习者构建可替换组件、可验证改动的单机推理服务。CPU 完成完整主线，单卡 CUDA 扩展执行后端，多模态扩展输入路径；扩展继续复用生成、缓存、调度和服务接口。Python 用于算法说明或测试数据，保持一套 C++ 运行时。
+
+训练与生产集群运维不属于主线；多 GPU、分布式等扩展随独立、可复现的实验建设。模型与策略的当前能力见[模型支持说明](../reference/model_support.md)，对象关系和章节分工见[系统架构](../reference/architecture.md)。
+
+新增算法、后端或输入模态先归入已有章节与模块；只有出现新的稳定依赖阶段和独立验收产物时，才新增或拆分章节。调整后同步核对导读、代码 README、测试归属、导航与资产索引。新增框架对照更新[生态索引](../reference/ecosystem/README.md)。
+
+## 规则入口
+
+| 文件 | 职责 |
 | --- | --- |
-| [tutorial_positioning.md](./tutorial_positioning.md) | 教程定位、范围、章节职责和结构调整条件 |
-| [tutorial_writing_guidelines.md](./tutorial_writing_guidelines.md) | 导读、正文、代码 README、算法镜像、框架对照和图片规则 |
-| [code_quality_guidelines.md](./code_quality_guidelines.md) | C++/CUDA 质量要求、审核顺序、证据和问题等级 |
+| [教程写作规则](./tutorial_writing_guidelines.md) | 页面模板、原理说明、术语、框架对照与图片 |
+| [代码质量规则](./code_quality_guidelines.md) | 接口、实现、独立测试、模型准入与两轮验收 |
 
-阶段计划、迁移过程、单章审核、终端输出和当前优先级不进入本目录。此类内容保存在被 Git 忽略的交接文档或本地归档；其中形成跨章节稳定结论后，再提炼到上表对应文件。
+新规则优先合入现有文件。单章问题清单、阶段计划、审核过程、终端输出和当前优先级留在被 Git 忽略的交接文档或本地归档；长期有效的结论再提炼为共享规则。
 
-## 使用顺序
+## 验证与记录
 
-修改教程范围或章节分工时先看定位；修改学习者页面或教学资产时看写作规则；新增模型、执行策略或修改实现、测试、公共接口时看代码质量与准入规则。`CONTRIBUTING.md` 只摘要贡献者必须执行的要求，不复制完整维护规则。
+按[修改范围选择验证命令](../../CONTRIBUTING.md#选择验证命令)，局部测试与真实模型、CUDA、网络、性能实验使用对应代码 README 的入口。记录实际运行、跳过或受阻的项目，能力声明以已通过的测试和实验为依据。
 
-## 维护门禁
-
-维护文档不复制各章运行命令。全局修改按范围执行下面的检查；真实模型、CUDA、网络 transport 和性能实验仍使用对应模块入口单独验证。
-
-| 目的 | 命令 |
-| --- | --- |
-| 修改范围与空白 | `git status --short`、`git diff --check`、`git diff --stat` |
-| 文档结构与站点 | `npm run docs:check-structure`、`npm run docs:check-reference`、`npm run docs:check-links` |
-| 跨章脚本目录或入口 | `npm run test:check-script-catalog`、`npm run test:regression` |
-| 默认无外部依赖回归 | `npm run test:regression` |
-| 测试 owner 与发布验收 | `npm run test:check-contracts`、`npm run test:release-contracts` |
-
-跨章脚本的目录职责、分级和依赖记录在 [`scripts/README.md`](../../scripts/README.md)。个人扫描和主观文风审核放在被 Git 忽略的 `scripts/local/`，不进入 CI；只有输入输出稳定、结论可重复的检查才进入共享门禁。
-
-新增维护文件前先判断内容能否合入现有三类规则。没有新的长期职责时，不为一次任务、一个章节或一轮审核创建永久文件。
+CI 只接入输入输出稳定、失败条件明确、结论可重复的检查。个人扫描和主观文风审核放在被 Git 忽略的 `scripts/local/`；脚本职责与分级见[脚本说明](../../scripts/README.md)。
 
 ## 网站发布
 
-网站正文由 `source/` 经 `docs/` 的符号链接交给 VitePress，发布产物为 `docs/.vitepress/dist/`。基础路径在 `docs/.vitepress/site.mjs` 定义，构建配置与链接检查器共同使用。
+中文正文由 `source/` 经 `docs/` 的符号链接交给 VitePress；独立首页为 `docs/index.md`，产物为 `docs/.vitepress/dist/`。基础路径由 `docs/.vitepress/site.mjs` 统一定义，构建产物由工作流上传，仓库保存源文件。
 
-管理员或维护者首次在仓库 `Settings → Pages → Source` 选择 **GitHub Actions**，并将 `github-pages` 环境的部署来源限制为 `main`。现有 CI 对 PR 只验证；对 main 的推送或 main 上的手动运行，在文档检查、CPU 回归和发布契约全部成功后上传静态产物，再由独立部署任务发布。只有部署任务具有 Pages 写权限，无需提交构建目录或维护 gh-pages 分支。
+网站布局、配色与正文阅读样式统一在 `docs/.vitepress/theme/styles.css` 维护。
 
-默认目标地址为 `https://datawhalechina.github.io/cpp-llm-engine/`；首次发布后核对 Actions 环境输出的实际 URL，访问首页、章节深层页、图片和源码链接，再将在线入口加入根 README。修改组织名、仓库名或自定义域名时同步核对基础路径。
+1. 首次在仓库 `Settings → Pages → Source` 选择 **GitHub Actions**，将 `github-pages` 环境的部署来源限制为 `main`。
+2. PR 只验证；`main` 的推送或在 `main` 手动运行工作流时，文档检查、CPU 回归和发布验收全部成功后才部署。只有部署任务具有 Pages 写权限，配置见[CI 工作流](../../.github/workflows/ci.yml)。
+3. 发布后核对 Actions 输出的网址，检查首页、章节深层页、图片、源码和旧小节跳转。默认地址为 `https://datawhalechina.github.io/cpp-llm-engine/`；组织、仓库或域名变化时同步核对基础路径。
 
-本地执行 `npm run docs:check-links` 和 `npm run docs:preview`，访问终端地址下的 `/cpp-llm-engine/`。发布失败时先区分验证失败与部署失败；前者查看对应测试，后者检查 Pages 来源、Actions 权限、环境保护规则和部署日志。配置修复后可在 main 手动重跑工作流；需要恢复旧内容时，通过回退内容的 PR 重新验证并发布。
+本地运行 `npm run docs:check-links` 和 `npm run docs:preview`，访问终端地址下的 `/cpp-llm-engine/`。验证失败查看相应测试；部署失败检查 Pages 来源、Actions 权限、环境保护规则与部署日志。修复后在 `main` 重跑工作流；恢复旧内容也通过 PR 验证后发布。

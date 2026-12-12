@@ -107,6 +107,39 @@ anchorRedirects['chapter04_attention/01_multihead_attention.html'] = {
   '从在线-softmax-到-flashattention': 'chapter04_attention/06_tiled_attention.html#从在线-softmax-到-flashattention',
   'mla-为什么保存低秩-k-v': 'chapter04_attention/07_mla_and_weight_absorption.html#压缩缓存怎样保存历史',
 }
+anchorRedirects['guides/gpu_learning_plan.html'] = {
+  '总体顺序': 'guides/gpu_learning_plan.html#六个阶段',
+  '模型学习范围': 'guides/gpu_learning_plan.html#按需补充与进阶',
+  '共通验收记录': 'chapter09_performance/02_benchmark_setup.html',
+  '任务-1-固定-cuda-环境': 'guides/setup_cuda.html',
+  '任务-2-掌握设备资源与执行上下文': 'foundation/12_cuda_resource_lifecycle.html',
+  '任务-3-迁移核心算子': 'guides/gpu_learning_plan.html#六个阶段',
+  '任务-4-运行真实-gpu-解码器': 'chapter04_attention/05_real_model_integration.html',
+  '任务-5-接入生成、批次与分页-k-v': 'guides/gpu_learning_plan.html#六个阶段',
+  '任务-6-接入服务并建立性能证据': 'guides/gpu_learning_plan.html#六个阶段',
+}
+anchorRedirects['guides/multimodal_learning_plan.html'] = {
+  '总体顺序': 'guides/multimodal_learning_plan.html#六个阶段',
+  '与主线章节的交接': 'extensions/multimodal/intro.html#与主线共享什么',
+  'cpu-首轮': 'guides/multimodal_learning_plan.html#六个阶段',
+  'gpu-进阶': 'guides/multimodal_learning_plan.html#按需补充与进阶',
+  '完成标准': 'guides/multimodal_learning_plan.html#六个阶段',
+}
+anchorRedirects['guides/README.html'] = {
+  '内容范围': 'guides/README.html',
+  '怎么用': 'guides/README.html',
+}
+anchorRedirects['guides/setup_cuda.html'] = {
+  'cpu-与-gpu-环境分别支持什么': 'guides/setup_cuda.html#准备环境',
+  '驱动、toolkit-与-runtime': 'foundation/03_cuda_environment_basics.html#驱动、工具链与设备',
+  'linux-配置顺序': 'guides/setup_cuda.html#选择版本',
+  '运行仓库验收': 'guides/setup_cuda.html#设备验收',
+}
+anchorRedirects['guides/vllm_service_quickstart.html'] = {
+  '发送同步请求': 'guides/vllm_service_quickstart.html#请求与输出',
+  '观察流式输出': 'guides/vllm_service_quickstart.html#请求与输出',
+  '与教程章节的关系': 'chapter10_serving/README.html#正文目录',
+}
 
 export const legacyAnchorRedirects = Object.freeze(anchorRedirects)
 

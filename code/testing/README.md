@@ -52,4 +52,13 @@ npm run test:release-contracts
 
 日常修改先运行所属章节入口；默认回归不下载模型、不访问网络、不要求 GPU。真实 GGUF、CUDA、Socket 和性能实验按 [`USAGE.md`](../../USAGE.md) 的专项入口执行，提交要求见 [`CONTRIBUTING.md`](../../CONTRIBUTING.md)。
 
+CPU 局部质量检查指定模块目录与 CTest 筛选表达式，例如：
+
+```bash
+npm run test:cpp-quality -- code/chapter04_attention \
+  '^(chapter04_attention_test|chapter02_tensor_attention_integration_test)$'
+```
+
+该脚本分别执行严格警告构建和 UBSan 测试；环境支持时可设置 `CPP_LLM_ENABLE_ASAN=1`，同时检查地址错误。
+
 `test:fault-injection` 对公共注入器、Chapter08 缓存事务和 Chapter10 终态释放执行严格警告与 UBSan。需要同时检查地址错误时设置 `CPP_LLM_ENABLE_ASAN=1`；该专项门禁会重复构建三个最小测试范围，适合修改失败恢复或所有权代码后运行。

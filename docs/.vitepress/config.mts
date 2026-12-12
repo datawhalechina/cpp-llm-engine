@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { defineConfig } from 'vitepress'
+import { foundationSidebar } from './foundation-sidebar.mjs'
 import {
   legacyAnchorRedirects,
   legacyPageRedirects,
@@ -17,6 +18,18 @@ export default defineConfig({
   cleanUrls: false,
   srcExclude: ['maintenance/**/*.md'],
   lastUpdated: true,
+  markdown: {
+    config(md) {
+      const tableOpen = md.renderer.rules.table_open
+      md.renderer.rules.table_open = (tokens, index, options, env, renderer) => {
+        tokens[index].attrSet('tabindex', '0')
+        tokens[index].attrSet('aria-label', '表格，可横向滚动')
+        return tableOpen
+          ? tableOpen(tokens, index, options, env, renderer)
+          : renderer.renderToken(tokens, index, options)
+      }
+    },
+  },
   transformHead({ pageData }) {
     const from = pageData.relativePath.replace(/\.md$/, '.html')
     if (legacyPageRedirects[from] || !legacyAnchorRedirects[from]) return []
@@ -53,13 +66,27 @@ export default defineConfig({
     sidebar: createSidebar(),
     nav: [
       { text: '首页', link: '/' },
-      { text: '教程主入口', link: '/chapter00_quickstart/README' },
+      { text: '开始学习', link: '/chapter00_quickstart/README' },
+      {
+        text: '学习路线',
+        items: [
+          { text: 'CPU 学习计划', link: '/guides/cpu_learning_plan' },
+          { text: 'CUDA 学习计划', link: '/guides/gpu_learning_plan' },
+          { text: '多模态学习计划', link: '/guides/multimodal_learning_plan' },
+          { text: 'Foundation 基础准备', link: '/foundation/intro' },
+          { text: 'Foundation 题库', link: '/exercises/foundation/README' },
+          { text: '全部学习指南', link: '/guides/README' },
+        ],
+      },
+      {
+        text: '查阅资料',
+        items: [
+          { text: '使用说明', link: 'https://github.com/datawhalechina/cpp-llm-engine/blob/main/USAGE.md' },
+          { text: '设计参考', link: '/reference/README' },
+          { text: '代码索引', link: '/code/README' },
+        ],
+      },
       { text: '英文入口', link: '/en/README' },
-      { text: '使用说明', link: 'https://github.com/datawhalechina/cpp-llm-engine/blob/main/USAGE.md' },
-      { text: 'Foundation 题库', link: '/exercises/foundation/README' },
-      { text: '学习指南', link: '/guides/README' },
-      { text: '设计参考', link: '/reference/README' },
-      { text: '代码索引', link: '/code/README' },
     ],
     locales: {
       '/en/': {
@@ -155,37 +182,14 @@ function createSidebar() {
           { text: 'CPU 六任务学习计划', link: '/guides/cpu_learning_plan' },
           { text: 'GPU 六任务学习计划', link: '/guides/gpu_learning_plan' },
           { text: '多模态六任务学习计划', link: '/guides/multimodal_learning_plan' },
-          { text: 'Foundation 题库', link: '/exercises/foundation/README' },
           chapterGroup('00', '第 00 章 起跑线', '/chapter00_quickstart', [
             { text: '环境与构建', file: '01_environment_and_build.md' },
             { text: '模型准备', file: '02_model_preparation.md' },
             { text: '首次推理与排错', file: '03_first_inference.md' },
           ]),
-          {
-            text: '基础准备',
-            collapsed: true,
-            items: [
-              { text: '导读', link: '/foundation/intro' },
-              { text: '知识地图与源码索引', link: '/foundation/knowledge_map' },
-              { text: '题目与作答', link: '/exercises/foundation/README' },
-              { text: 'F00 C++ 就绪自测', link: '/foundation/00_cpp_readiness' },
-              { text: 'F01 C++ 基础', link: '/foundation/01_cxx_basics' },
-              { text: 'F02 CMake 和编译基础', link: '/foundation/02_cmake_build_basics' },
-              { text: 'F03 CUDA 和环境基础', link: '/foundation/03_cuda_environment_basics' },
-              { text: 'F04 调试与测试基础', link: '/foundation/04_debugging_testing_basics' },
-              { text: 'F05 OOP 和设计基础', link: '/foundation/05_oop_and_design_basics' },
-              { text: 'F06 数据结构和算法基础', link: '/foundation/06_data_structure_algorithm_basics' },
-              { text: 'F07 CUDA 常用库', link: '/foundation/07_cuda_common_libraries' },
-              { text: 'F08 PyTorch 到 C++ 桥接', link: '/foundation/08_pytorch_to_cpp_bridge' },
-              { text: 'F09 最小 C++ / CUDA 项目', link: '/foundation/09_minimal_cpp_cuda_project' },
-              { text: 'F10 进程、线程与同步异步', link: '/foundation/10_concurrency_basics' },
-              { text: 'F11 数值验证与正确性证据', link: '/foundation/11_numerical_validation' },
-              { text: 'F12 CUDA 资源与异步执行', link: '/foundation/12_cuda_resource_lifecycle' },
-              { text: 'F13 性能测量基础', link: '/foundation/13_performance_measurement' },
-            ],
-          },
         ],
       },
+      foundationSidebar,
       {
         text: '引擎主线',
         collapsed: false,
@@ -306,11 +310,7 @@ function createSidebar() {
         collapsed: true,
         items: [
           { text: '学习与复现指南', link: '/guides/README' },
-          { text: 'CPU 六任务学习计划', link: '/guides/cpu_learning_plan' },
-          { text: 'GPU 六任务学习计划', link: '/guides/gpu_learning_plan' },
-          { text: '多模态六任务学习计划', link: '/guides/multimodal_learning_plan' },
           { text: 'CUDA 安装与配置', link: '/guides/setup_cuda' },
-          { text: 'Foundation 题库', link: '/exercises/foundation/README' },
           { text: '参考资料总入口', link: '/reference/README' },
           { text: '实验与验证资产', link: '/reference/experiment_assets' },
           { text: '系统与执行架构', link: '/reference/architecture' },
