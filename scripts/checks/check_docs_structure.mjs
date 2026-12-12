@@ -2,6 +2,7 @@
 
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
+import { foundationSidebar } from '../../docs/.vitepress/foundation-sidebar.mjs'
 
 const roots = ['README.md', 'docs', 'source', 'exercises']
 const skippedDirectories = new Set(['.vitepress', 'build', 'node_modules'])
@@ -69,6 +70,47 @@ const chapterDirectories = readdirSync('source', { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && /^chapter\d{2}_/.test(entry.name))
   .map((entry) => entry.name)
   .sort()
+
+const foundationPages = readdirSync('source/foundation')
+  .filter((page) => page.endsWith('.md'))
+  .sort()
+const foundationRoutes = new Set()
+for (const item of foundationSidebar.items) {
+  if (foundationRoutes.has(item.link)) {
+    findings.push(`Foundation sidebar: duplicate route ${item.link}`)
+  }
+  foundationRoutes.add(item.link)
+  if (!item.link.startsWith('/foundation/')) continue
+
+  const file = `source${item.link}.md`
+  if (!existsSync(file)) {
+    findings.push(`Foundation sidebar: missing page ${file}`)
+    continue
+  }
+  const heading = readFileSync(file, 'utf8').split(/\r?\n/, 1)[0].replace(/^# /, '')
+  const expectedText = item.link === '/foundation/intro' ? '导读' : heading
+  if (item.text !== expectedText) {
+    findings.push(`${file}: sidebar title must match "${expectedText}"`)
+  }
+}
+for (const page of foundationPages) {
+  const route = `/foundation/${page.replace(/\.md$/, '')}`
+  if (!foundationRoutes.has(route)) {
+    findings.push(`source/foundation/${page}: page is missing from the Foundation sidebar`)
+  }
+}
+const foundationLessons = foundationSidebar.items
+  .map((item) => item.link)
+  .filter((link) => /^\/foundation\/\d{2}_/.test(link))
+const expectedFoundationLessons = foundationPages
+  .filter((page) => /^\d{2}_/.test(page))
+  .map((page) => `/foundation/${page.replace(/\.md$/, '')}`)
+if (JSON.stringify(foundationLessons) !== JSON.stringify(expectedFoundationLessons)) {
+  findings.push('Foundation sidebar: numbered lessons must follow their source-page order')
+}
+if (!foundationRoutes.has('/exercises/foundation/README')) {
+  findings.push('Foundation sidebar: exercise index is missing')
+}
 
 for (const chapterDirectory of chapterDirectories) {
   const chapterCode = chapterDirectory.match(/^chapter(\d{2})_/)?.[1]
