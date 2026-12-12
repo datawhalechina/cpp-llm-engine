@@ -1,17 +1,9 @@
 # 学习与复现指南
 
-这里保存跨章节的学习计划、环境操作和复现流程。CPU 是完整主线，GPU 和多模态在主线契约上扩展执行后端与输入路径。章节与扩展教程解释原理，代码结构和详细命令留在对应 `code/<chapter>/README.md`。
+这里提供跨章节的学习路线、环境准备与外部服务体验入口。
 
-## 内容范围
-
-- [cpu_learning_plan.md](./cpu_learning_plan.md)：六阶段 CPU 主线的阅读入口与学习重点
-- [gpu_learning_plan.md](./gpu_learning_plan.md)：六个 GPU 扩展任务，从设备资源推进到真实模型服务
-- [multimodal_learning_plan.md](./multimodal_learning_plan.md)：六个多模态任务及验收入口；原理从[多模态扩展教程](../extensions/multimodal/intro.md)进入
-- [setup_cuda.md](./setup_cuda.md)：CUDA 安装与配置
-- [vllm_service_quickstart.md](./vllm_service_quickstart.md)：用独立 Docker 容器体验 vLLM 的同步与流式服务
-
-## 怎么用
-
-- 第一次学习按 CPU 计划建立完整推理服务，再按兴趣选择 GPU 或多模态计划。
-- 安装或排查 CUDA 时使用环境指南；体验外部成熟服务时使用 vLLM 快速体验。
-- CMake 前置能力见 [Foundation](../foundation/intro.md)，GGUF 解析见 [Chapter01](../chapter01_tensor_loader/05_model_metadata_and_gguf.md)。
+- [CPU 学习计划](./cpu_learning_plan.md)：从真实推理进入 C++ 引擎主线
+- [GPU 学习计划](./gpu_learning_plan.md)：从设备资源进入单卡 CUDA 执行
+- [多模态学习计划](./multimodal_learning_plan.md)：从图片预处理进入图文生成与服务
+- [CUDA 安装与配置](./setup_cuda.md)：准备、选择并检查 NVIDIA 工具链
+- [vLLM 服务快速体验](./vllm_service_quickstart.md)：运行独立容器，观察同步与流式响应
