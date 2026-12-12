@@ -1,27 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="650" viewBox="0 0 1200 650" role="img" aria-labelledby="title desc">
-  <title id="title">CUDA 融合量化 GEMV 的内存访问与块归约</title>
-  <desc id="desc">一个 CUDA block 处理同一输出行的最多四个批次结果。线程只解码一次量化权重，在寄存器中更新多行累加器，再用 Warp shuffle 和少量共享内存完成归约。</desc>
+  <title id="title">Q4_K/Q6_K 融合 GEMV：固定四行示例</title>
+  <desc id="desc">以 Q4_K/Q6_K 的 fixed-four 路径为例：256 个线程组成 8 个 Warp，一个线程块处理同一权重行的最多四行输入。自适应路径按批量选择 1、2 或 4 行，其他量化格式另有计算核。</desc>
   <defs>
-    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#28536b"/></marker>
+    <marker markerUnits="userSpaceOnUse" id="arrow" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#28536b"/></marker>
     <style>
       .title{font:700 24px sans-serif;fill:#17324d}.label{font:700 15px sans-serif;fill:#17324d}.text{font:14px sans-serif;fill:#405568}.small{font:12px sans-serif;fill:#607486}.line{stroke:#28536b;stroke-width:2.5;fill:none;marker-end:url(#arrow)}
     </style>
   </defs>
   <rect width="1200" height="650" rx="22" fill="#f7fafc"/>
-  <text x="600" y="45" text-anchor="middle" class="title">一个输出行：一次解码权重 → 更新多个请求 → Warp 归约</text>
+  <text x="600" y="37" text-anchor="middle" class="title">Q4_K/Q6_K：一次解码权重 → 更新多行输入 → Warp 归约</text>
+  <text x="600" y="62" text-anchor="middle" class="small">图示为 fixed-four（固定四行）路径；默认自适应路径按批量选择 1、2 或 4 行</text>
 
   <rect x="55" y="88" width="300" height="150" rx="16" fill="#fff0dc" stroke="#e8a765"/>
-  <text x="205" y="120" text-anchor="middle" class="label">Device 全局内存</text>
+  <text x="205" y="120" text-anchor="middle" class="label">设备全局内存</text>
   <text x="80" y="153" class="text">权重行 W[r,:]：Q4_K / Q6_K</text>
   <text x="80" y="181" class="text">最多 4 行输入 x[b,0:K]：Float32</text>
-  <text x="80" y="213" class="small">按 256 权重 super-block 顺序读取</text>
+  <text x="80" y="213" class="small">按每组 256 个权重的超级块顺序读取</text>
 
   <rect x="445" y="78" width="310" height="170" rx="16" fill="#e8f1f7" stroke="#79a4ba"/>
-  <text x="600" y="110" text-anchor="middle" class="label">CUDA block (r, batch tile)</text>
-  <text x="470" y="143" class="text">线程 t → super-block 内位置 t</text>
-  <text x="470" y="171" class="text">跨多个 super-block 保持同一局部位置</text>
+  <text x="600" y="110" text-anchor="middle" class="label">线程块：权重行 r + 输入行分组</text>
+  <text x="470" y="143" class="text">线程 t → 超级块内位置 t</text>
+  <text x="470" y="171" class="text">256 个线程分成 8 个 Warp</text>
   <text x="470" y="204" class="small">原生 half 转换后分别乘各行 x[b,k]</text>
-  <text x="470" y="228" class="small">不创建 Float32 权重 workspace</text>
+  <text x="470" y="228" class="small">解码后直接乘加，省去浮点权重副本</text>
 
   <rect x="845" y="88" width="300" height="150" rx="16" fill="#ecfdf5" stroke="#6db5a9"/>
   <text x="995" y="120" text-anchor="middle" class="label">线程局部和</text>
@@ -32,17 +33,17 @@
   <rect x="100" y="315" width="420" height="125" rx="16" fill="#e7f6f3" stroke="#79b8b1"/>
   <text x="310" y="348" text-anchor="middle" class="label">Warp 内 shuffle 归约</text>
   <text x="310" y="382" text-anchor="middle" class="text">32 个 lane 合并为一个 Warp 部分和</text>
-  <text x="310" y="412" text-anchor="middle" class="small">每个 batch 行分别归约</text>
+  <text x="310" y="412" text-anchor="middle" class="small">每行输入分别归约</text>
 
   <rect x="680" y="315" width="420" height="125" rx="16" fill="#fef3c7" stroke="#d4a72c"/>
   <text x="890" y="348" text-anchor="middle" class="label">首个 Warp 合并 8 个部分和</text>
-  <text x="890" y="382" text-anchor="middle" class="text">共享内存只保存 4 × 8 个 Float32</text>
-  <text x="890" y="412" text-anchor="middle" class="small">得到各批次输出 y[b,r]</text>
+  <text x="890" y="382" text-anchor="middle" class="text">此示例共享内存为 4 × 8 个 Float32</text>
+  <text x="890" y="412" text-anchor="middle" class="small">得到各行输出 y[b,r]</text>
   <path d="M995 238V278H310V308" class="line"/>
   <path d="M520 378H673" class="line"/>
 
   <rect x="390" y="505" width="420" height="92" rx="16" fill="#ffffff" stroke="#28536b" stroke-width="2"/>
-  <text x="600" y="540" text-anchor="middle" class="label">Device 输出：output[b,r]</text>
-  <text x="600" y="570" text-anchor="middle" class="text">一个 block 写回最多 4 个批次结果</text>
+  <text x="600" y="540" text-anchor="middle" class="label">设备输出：output[b,r]</text>
+  <text x="600" y="570" text-anchor="middle" class="text">一个线程块写回最多 4 行结果</text>
   <path d="M890 440V478H600V498" class="line"/>
 </svg>

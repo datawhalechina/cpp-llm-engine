@@ -12,11 +12,11 @@
       .line { stroke: #52606d; stroke-width: 2.4; fill: none; marker-end: url(#arrow); }
       .bus { stroke: #52606d; stroke-width: 2.4; fill: none; }
     </style>
-    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#52606d"/></marker>
+    <marker markerUnits="userSpaceOnUse" id="arrow" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#52606d"/></marker>
   </defs>
   <rect width="1200" height="650" rx="24" fill="#f8fafc"/>
   <text x="48" y="52" class="title">DeepSeek 混合量化：Q2_K 与 IQ4_NL 使用不同还原规则</text>
-  <text x="48" y="80" class="text">两条路径最终都产生 Float32 reference，供 fused Linear 和真实模型中间量对照</text>
+  <text x="48" y="80" class="text">两条路径都还原为 Float32，供融合线性层与真实模型中间结果对照</text>
 
   <rect x="48" y="116" width="536" height="430" rx="18" fill="#fff7ed" stroke="#fdba74"/>
   <text x="72" y="152" class="section" fill="#9a4d13">Q2_K：2-bit 数值 + 分组线性参数</text>
@@ -54,11 +54,11 @@
   <rect x="894" y="356" width="226" height="100" rx="14" fill="#d1fae5" stroke="#10b981"/>
   <text x="1007" y="390" text-anchor="middle" class="label">查表并缩放</text>
   <text x="1007" y="420" text-anchor="middle" class="text">weight = d × table[index]</text>
-  <path d="M739 300V326H1007V350" class="line"/>
-  <path d="M970 300V320H771V338" class="line"/>
-  <path d="M866 406H888" class="line"/>
+  <path d="M739 300V316H640V490H1007V456" class="line"/>
+  <path d="M970 300V320H771V344" class="line"/>
+  <path d="M866 406H894" class="line"/>
   <text x="884" y="512" text-anchor="middle" class="small">当前用途：DeepSeek 专家 Down</text>
 
   <rect x="168" y="580" width="864" height="42" rx="12" fill="#28536b"/>
-  <text x="600" y="606" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">固定 payload → reference 解码 → scalar fused → 真实层与完整 Decoder 误差门禁</text>
+  <text x="600" y="606" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">固定量化数据 → 反量化参考 → 标量融合计算 → 真实层与完整解码器误差对照</text>
 </svg>

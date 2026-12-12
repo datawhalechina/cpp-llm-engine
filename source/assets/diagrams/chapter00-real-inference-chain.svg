@@ -2,7 +2,7 @@
   <title id="title">真实文本生成的数据链</title>
   <desc id="desc">输入文本经过分词器成为词元编号，GGUF 指定的模型解码器计算候选分数，贪心选择产生新词元；Chapter01、04、05、06 分别展开这些阶段。</desc>
   <defs>
-    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#475569"/></marker>
+    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#475569"/></marker>
     <style>
       .title { font: 700 24px "Noto Sans CJK SC", sans-serif; fill: #172033; }
       .label { font: 700 15px "Noto Sans CJK SC", sans-serif; fill: #172033; }
@@ -24,7 +24,12 @@
     <rect x="850" y="105" width="140" height="72" rx="11" fill="#fde68a"/><text x="920" y="135" class="label">贪心选择</text><text x="920" y="157" class="term">greedy sampling</text>
     <rect x="1020" y="105" width="145" height="72" rx="11" fill="#fed7aa"/><text x="1092" y="135" class="label">生成词元</text><text x="1092" y="157" class="term">generated token</text>
   </g>
-  <path d="M160 141H190M320 141H350M470 141H500M670 141H700M820 141H850M990 141H1020" class="flow"/>
+  <path d="M160 141H190" class="flow"/>
+  <path d="M320 141H350" class="flow"/>
+  <path d="M470 141H500" class="flow"/>
+  <path d="M670 141H700" class="flow"/>
+  <path d="M820 141H850" class="flow"/>
+  <path d="M990 141H1020" class="flow"/>
   <g text-anchor="middle">
     <rect x="105" y="285" width="235" height="76" rx="11" fill="#eff6ff" stroke="#93c5fd"/><text x="222" y="314" class="chapter">Chapter01</text><text x="222" y="337" class="chapter-note">Tokenizer、GGUF、配置与权重</text>
     <rect x="390" y="285" width="185" height="76" rx="11" fill="#eff6ff" stroke="#93c5fd"/><text x="482" y="314" class="chapter">Chapter04</text><text x="482" y="337" class="chapter-note">Decoder、Attention 与 FFN</text>

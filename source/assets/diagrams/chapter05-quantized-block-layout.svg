@@ -2,7 +2,7 @@
   <title id="title">Chapter05 Q8_0、Q4_K 与 Q6_K block 布局</title>
   <desc id="desc">Q8_0 的 34 字节 block 保存 half scale 和 32 个 int8 值。Q4_K 的 144 字节 super-block 保存总 scale、minimum、分组参数和 4-bit quant。Q6_K 的 210 字节 super-block 保存低 4 bit、高 2 bit、分组 scale 和总 scale。解码后分别得到 32 或 256 个浮点参考值。</desc>
   <defs>
-    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#52606d"/></marker>
+    <marker markerUnits="userSpaceOnUse" id="arrow" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#52606d"/></marker>
     <style>
       text { font-family: "Noto Sans CJK SC", "Droid Sans Fallback", sans-serif; }
       .title { font-size: 27px; font-weight: 700; fill: #172033; }
@@ -53,6 +53,6 @@
 
   <rect x="100" y="548" width="1000" height="100" rx="17" fill="#fff" stroke="#cbd5e1" stroke-width="2"/>
   <text x="126" y="582" class="label">共同解码顺序</text>
-  <text x="126" y="612" class="text">检查元素数与 payload 字节数 → 读取 block 参数 → 解包 quant bits → 应用分组 scale/min → 写入浮点参考结果</text>
+  <text x="126" y="612" class="text">检查元素数与量化数据字节数 → 读取块参数 → 解包量化位 → 应用分组缩放与偏移 → 写入浮点参考结果</text>
   <text x="126" y="636" class="small">fused Linear 复用同一布局规则，但解码后直接乘加，不创建完整浮点权重副本。</text>
 </svg>

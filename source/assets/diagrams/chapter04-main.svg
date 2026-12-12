@@ -7,10 +7,10 @@
       <stop offset="0" stop-color="#f8fafc"/>
       <stop offset="1" stop-color="#fff7ed"/>
     </linearGradient>
-    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+    <marker markerUnits="userSpaceOnUse" id="arrow" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto">
       <path d="M0,0 L10,5 L0,10 Z" fill="#52606d"/>
     </marker>
-    <marker id="arrow-orange" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+    <marker markerUnits="userSpaceOnUse" id="arrow-orange" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto">
       <path d="M0,0 L10,5 L0,10 Z" fill="#c45b16"/>
     </marker>
     <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
@@ -42,7 +42,9 @@
     <text x="1007" y="185" font-size="15" font-weight="700" fill="#0f5f59">Chapter 06</text>
     <text x="1007" y="203" font-size="12" fill="#376963">请求状态与逐词元生成</text>
   </g>
-  <path d="M294 188H350M568 188H624M842 188H898" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M294 188H350" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M568 188H624" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M842 188H898" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#arrow)"/>
 
   <!-- Decoder main path -->
   <text x="54" y="278" font-size="18" font-weight="700" fill="#172033">共同骨架：注意力和前馈网络各有一次前置归一化与残差相加</text>
@@ -106,7 +108,7 @@
 
     <rect x="330" y="488" width="258" height="94" rx="16" fill="#ffffff" stroke="#d8e2e8"/>
     <text x="352" y="518" font-size="14" font-weight="700" fill="#9a4d13">真实 CPU 模型</text>
-    <text x="352" y="544" font-size="12" fill="#52606d">Dense · MoE · MLA</text>
+    <text x="352" y="544" font-size="12" fill="#52606d">稠密 · MoE · MLA</text>
     <text x="352" y="566" font-size="11" fill="#708090">TinyLlama · Qwen · DeepSeek</text>
 
     <rect x="606" y="488" width="258" height="94" rx="16" fill="#ffffff" stroke="#d8e2e8"/>
