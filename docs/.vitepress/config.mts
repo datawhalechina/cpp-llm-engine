@@ -18,6 +18,18 @@ export default defineConfig({
   cleanUrls: false,
   srcExclude: ['maintenance/**/*.md'],
   lastUpdated: true,
+  markdown: {
+    config(md) {
+      const tableOpen = md.renderer.rules.table_open
+      md.renderer.rules.table_open = (tokens, index, options, env, renderer) => {
+        tokens[index].attrSet('tabindex', '0')
+        tokens[index].attrSet('aria-label', '表格，可横向滚动')
+        return tableOpen
+          ? tableOpen(tokens, index, options, env, renderer)
+          : renderer.renderToken(tokens, index, options)
+      }
+    },
+  },
   transformHead({ pageData }) {
     const from = pageData.relativePath.replace(/\.md$/, '.html')
     if (legacyPageRedirects[from] || !legacyAnchorRedirects[from]) return []
@@ -298,9 +310,6 @@ function createSidebar() {
         collapsed: true,
         items: [
           { text: '学习与复现指南', link: '/guides/README' },
-          { text: 'CPU 六任务学习计划', link: '/guides/cpu_learning_plan' },
-          { text: 'GPU 六任务学习计划', link: '/guides/gpu_learning_plan' },
-          { text: '多模态六任务学习计划', link: '/guides/multimodal_learning_plan' },
           { text: 'CUDA 安装与配置', link: '/guides/setup_cuda' },
           { text: '参考资料总入口', link: '/reference/README' },
           { text: '实验与验证资产', link: '/reference/experiment_assets' },
