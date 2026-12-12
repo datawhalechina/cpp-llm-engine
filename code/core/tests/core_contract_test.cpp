@@ -192,7 +192,7 @@ int main() {
 
         float rope_values[16]{};
         const RotaryEmbeddingRequest rope_request{
-            rope_values, 1, 2, 8, 8, 0, 10000.0F};
+            rope_values, 1, 2, 8, 8, 0, 10000.0F, RotaryPairing::Adjacent, {}};
         CPP_LLM_CHECK(suite, rope_request.validate().is_ok());
         auto split_half_rope = rope_request;
         split_half_rope.pairing = RotaryPairing::SplitHalf;
@@ -215,7 +215,8 @@ int main() {
 
         std::size_t rope_positions[2]{0, 7};
         const RotaryEmbeddingBatchRequest rope_batch{
-            rope_values, rope_positions, 2, 1, 8, 8, 10000.0F};
+            rope_values, rope_positions, 2, 1, 8, 8, 10000.0F,
+            RotaryPairing::Adjacent, {}};
         CPP_LLM_CHECK(suite, rope_batch.validate().is_ok());
         auto missing_positions = rope_batch;
         missing_positions.positions = nullptr;
