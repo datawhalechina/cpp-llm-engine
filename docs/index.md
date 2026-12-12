@@ -1,5 +1,6 @@
 ---
 layout: home
+markdownStyles: false
 hero:
   name: 从零构建
   text: C++ LLM 推理引擎

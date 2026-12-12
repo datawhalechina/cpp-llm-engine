@@ -98,7 +98,7 @@ const chapterLink = (chapter) => page(`/${chapter[2]}`)
 </template>
 
 <style scoped>
-.learning-home { --home-accent: #176b82; --home-surface: #f5f8fa; --home-line: #d9e4e9; max-width: 1152px; margin: 0 auto; padding: 0 32px 72px; color: var(--vp-c-text-1); }
+.learning-home { --home-accent: #176b82; --home-surface: #f5f8fa; --home-line: #d9e4e9; max-width: 1280px; margin: 0 auto; padding: 0 24px 72px; color: var(--vp-c-text-1); }
 :global(.dark .learning-home) { --home-accent: #81d3d4; --home-surface: #202a30; --home-line: #3a4b54; }
 .learning-home > section { margin-bottom: 64px; scroll-margin-top: 96px; }
 .section-heading { max-width: 720px; margin-bottom: 26px; }
@@ -151,11 +151,12 @@ li:nth-child(n + 3) { border-top: 1px solid var(--home-line); }
 :global(.VPHome:has(.learning-home) .VPHero .text) { max-width: 780px; font-size: clamp(32px, 5vw, 56px); line-height: 1.25; }
 :global(.VPHome:has(.learning-home) .VPHero .tagline) { max-width: 700px; font-size: 18px; line-height: 1.8; }
 :global(.VPHome:has(.learning-home) .VPButton.brand) { background: #176b82; border-color: #176b82; color: #fff; }
-@media (min-width: 960px) { .learning-home { padding-left: 48px; padding-right: 48px; } }
+@media (min-width: 640px) { .learning-home { padding-left: 48px; padding-right: 48px; } }
+@media (min-width: 960px) { .learning-home { padding-left: 64px; padding-right: 64px; } }
 @media (max-width: 760px) {
   .route-grid, .chapter-group { grid-template-columns: 1fr; }
   .resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .learning-home { padding: 0 24px 48px; }
+  .learning-home { padding-bottom: 48px; }
   .learning-home > section { margin-bottom: 44px; }
   .route-card { padding: 22px; }
 }
