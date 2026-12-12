@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
-import { extname, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 
 const roots = ['README.md', 'docs', 'source', 'exercises']
 const skippedDirectories = new Set(['.vitepress', 'build', 'node_modules'])
@@ -68,9 +68,6 @@ for (const root of roots) {
 const chapterDirectories = readdirSync('source', { withFileTypes: true })
   .filter((entry) => entry.isDirectory() && /^chapter\d{2}_/.test(entry.name))
   .map((entry) => entry.name)
-  .filter((entry) =>
-    existsSync(join('source', entry, 'intro.md')) ||
-    existsSync(join('source', entry, 'next', 'intro.md')))
   .sort()
 
 for (const chapterDirectory of chapterDirectories) {
@@ -78,14 +75,31 @@ for (const chapterDirectory of chapterDirectories) {
   if (!chapterCode) continue
 
   const chapterRoot = join('source', chapterDirectory)
-  const usesRestructuredPages = existsSync(join(chapterRoot, 'next', 'intro.md'))
-  const chapterPath = usesRestructuredPages ? join(chapterRoot, 'next') : chapterRoot
+  const landingPage = join(chapterRoot, 'README.md')
+  for (const legacy of ['intro.md', 'next']) {
+    if (existsSync(join(chapterRoot, legacy))) {
+      findings.push(`${chapterRoot}/${legacy}: chapter pages must live beside the canonical README.md`)
+    }
+  }
+  if (!existsSync(landingPage)) {
+    findings.push(`${chapterRoot}: canonical chapter README.md is missing`)
+    continue
+  }
+  const chapterPath = chapterRoot
+  const landingContent = readFileSync(landingPage, 'utf8')
+  const landingHeading = landingContent.split(/\r?\n/, 1)[0]
+  if (!landingHeading.startsWith(`# ${chapterCode}.0 `)) {
+    findings.push(`${landingPage}: H1 must start with "# ${chapterCode}.0 "`)
+  }
+  if (!/^## 正文目录$/m.test(landingContent)) {
+    findings.push(`${landingPage}: chapter introduction must include its body-page index`)
+  }
   const pages = readdirSync(chapterPath)
     .filter((file) => file.endsWith('.md'))
     .sort()
 
   for (const page of pages) {
-    if (page === 'intro.md') continue
+    if (page === basename(landingPage)) continue
 
     if (!sidebarConfig.includes(`file: '${page}'`)) {
       findings.push(`${chapterPath}/${page}: chapter page is missing from the Chinese sidebar`)
@@ -93,6 +107,10 @@ for (const chapterDirectory of chapterDirectories) {
 
     const numberedPage = page.match(/^(\d+)_/)
     if (!numberedPage) continue
+
+    if (!landingContent.includes(`](./${page})`)) {
+      findings.push(`${landingPage}: body-page index is missing ${page}`)
+    }
 
     const firstLine = readFileSync(join(chapterPath, page), 'utf8').split(/\r?\n/, 1)[0]
     const expectedNumber = Number.parseInt(numberedPage[1], 10)
@@ -105,9 +123,7 @@ for (const chapterDirectory of chapterDirectories) {
   if (!existsSync(codeReadme)) {
     findings.push(`${codeReadme}: chapter code README is missing`)
   } else {
-    const expectedReturnLink = usesRestructuredPages
-      ? `../../source/${chapterDirectory}/next/intro.md`
-      : `../../source/${chapterDirectory}/intro.md`
+    const expectedReturnLink = `../../${landingPage}`
     if (!readFileSync(codeReadme, 'utf8').includes(expectedReturnLink)) {
       findings.push(`${codeReadme}: missing return link to ${expectedReturnLink}`)
     }

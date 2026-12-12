@@ -1,12 +1,12 @@
 # Chapter 03：矩阵乘法与计算后端
 
-本目录接收教学 `Matrix` 或 Chapter02 张量视图，把二维矩阵乘转换为公共 `MatmulRequest`，再交给 CPU 参考后端执行。这里建立的形状检查、乘加公式和验证方法会继续用于 Chapter04 解码器；Chapter04 采用独立的教学线性层实现。原理、公式和设计推导从[Chapter03 导读](../../source/chapter03_matmul/intro.md)开始阅读。
+本目录接收教学 `Matrix` 或 Chapter02 张量视图，把二维矩阵乘转换为公共 `MatmulRequest`，再交给 CPU 参考后端执行。这里建立的形状检查、乘加公式和验证方法会继续用于 Chapter04 解码器；Chapter04 采用独立的教学线性层实现。原理、公式和设计推导从[Chapter03 导读](../../source/chapter03_matmul/README.md)开始阅读。
 
 ## 代码架构
 
 代码有两个输入入口。`MatMulOp` 接收拥有存储的教学 `Matrix`；`tensor_matmul_adapter` 接收借用 Chapter02 存储的 `TensorViewRef`。两条路径都要求 CPU、Float32、二维、连续行主序布局，并转换成借用缓冲区的 `MatmulRequest`。请求只保存 `lhs/rhs/output` 指针和 `rows/inner/cols`；布局、容量、缓冲区不重叠和指针所在设备属于调用约定。
 
-`MatMulOp` 的构造函数接收计算后端的左值引用，使后端生命周期覆盖算子调用。CPU 后端报告设备身份并分派请求，三重循环位于参考内核。算子路径先创建临时 `Matrix`，视图路径先写入临时 `vector`；后端成功后再提交输出，因此形状检查或计算失败会保留调用方原结果。
+`MatMulOp` 默认使用 CPU 参考后端，也可以在构造时传入其他 CPU 后端的左值引用；后端生命周期须覆盖算子调用。CUDA 使用独立的设备接口，由调用方准备设备内存与 CUDA 流。CPU 三重循环位于参考内核，算子路径先创建临时 `Matrix`，视图路径先写入临时 `vector`；后端成功后再提交输出，因此形状检查或计算失败会保留调用方原结果。
 
 ```text
 教学 Matrix ──> MatMulOp::try_compute ───────────────┐

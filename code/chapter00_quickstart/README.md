@@ -1,6 +1,6 @@
 # Chapter 00：Quickstart 真实推理起点
 
-本目录验证外部真实推理基线，不实现教程自己的 Tensor、Decoder 或 Runtime。完整学习说明见 [`source/chapter00_quickstart`](../../source/chapter00_quickstart/intro.md)。
+本目录验证外部真实推理基线，不实现教程自己的 Tensor、Decoder 或 Runtime。完整学习说明见 [`source/chapter00_quickstart`](../../source/chapter00_quickstart/README.md)。
 
 ## 代码架构
 
@@ -83,7 +83,7 @@ bash code/chapter00_quickstart/run_deepseek_v2_lite_baseline.sh
 
 | 方向 | 后续入口 |
 | --- | --- |
-| 模型加载与分词 | [Chapter01](../../source/chapter01_tensor_loader/intro.md) |
+| 模型加载与分词 | [Chapter01](../../source/chapter01_tensor_loader/README.md) |
 | 自研 CPU 执行主线 | [Chapter02–10 使用说明](../../USAGE.md) |
 | 可选 CUDA 环境 | [CUDA 环境指南](../../source/guides/setup_cuda.md) |
 | 其他模型与架构 | [模型支持状态](../../source/reference/model_support.md) |

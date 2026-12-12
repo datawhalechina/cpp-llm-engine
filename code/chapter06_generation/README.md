@@ -1,6 +1,6 @@
 # Chapter 06：单请求 Generation Core
 
-本目录把模型执行器连接成 `prefill -> decode -> sampling -> stop` 的单请求生成循环。Chapter07 管理模型 K/V 的物理存储，Chapter08 选择多请求批次，Chapter10 管理服务生命周期。学习说明见 [`Chapter06 导读`](../../source/chapter06_generation/next/intro.md)。
+本目录把模型执行器连接成 `prefill -> decode -> sampling -> stop` 的单请求生成循环。Chapter07 管理模型 K/V 的物理存储，Chapter08 选择多请求批次，Chapter10 管理服务生命周期。学习说明见 [`Chapter06 导读`](../../source/chapter06_generation/README.md)。
 
 ## 代码架构
 

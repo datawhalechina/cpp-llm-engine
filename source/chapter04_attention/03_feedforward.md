@@ -91,7 +91,7 @@ token hidden
 
 CUDA 张量预填充还要处理数据布局。逐行基线把连续 `[T,D]` 张量拆成 `T` 个行对象，再为每个专家重新打包，最后把专家输出下载到主机完成加权合并。打包分发路径保持 `[T,D]` 连续：设备按行索引收集命中同一专家的词元，Gate、Up、Down 完成后再按路由权重散回原行。
 
-设备路由路径进一步把 Router 点积、全专家 Softmax、稳定 Top-K 和选中权重归一化放进同一个 CUDA kernel。每个词元只回传 `K` 个专家编号和权重，Host 据此建立专家分组；回传规模从 `T×D` 降为 `T×K`。默认路径随后把行号和权重交给设备端 gather/scatter。
+设备路由路径把 Router 点积、全专家 Softmax、稳定 Top-K 和权重缩放放进同一个 CUDA 计算核。选中权重是否再次归一化由模型元数据的 `expert_weights_normalize` 决定，最终缩放由 `expert_weights_scale` 决定；两者与 CPU 路径一致。每个词元只回传 `K` 个专家编号和权重，Host 据此建立专家分组；回传规模从 `T×D` 降为 `T×K`。默认路径随后把行号和权重交给设备端 gather/scatter。
 
 设备分组候选让每个专家按固定顺序扫描 `T×K` 路由表，在设备内生成行号、权重和计数，从而省去每个专家的分组元数据上传。其工作量随专家数增加，主机仍需读取专家计数来选择工作区。该实现用于比较传输减少量与端到端时间；完整路由公式见 [F-FFN-02](../reference/formulas.md#f-ffn-02)。
 
@@ -104,36 +104,10 @@ x = x + FFN(Norm(x))
 
 因此 FFN 的输入输出形状是否一致不是实现细节，而是残差连接成立的前提。
 
-## 验证与衔接
+## 验证路由与分组结果
 
-从仓库根目录运行：
+组件测试先用小尺寸权重检查并列分数的 Top-K 选择、路由权重、共享专家合并，以及分组执行与逐词元执行的一致性。测试入口与其余解码器组件统一放在 [04.4](./04_decoder_layer.md#验证)。
 
-```bash
-bash code/chapter04_attention/scripts/run.sh
-```
+真实模型需要分开检查局部误差与累计误差。局部比较把 llama.cpp 的上一层输出交给当前层，定位本层的注意力、路由或专家计算；累计比较使用教程自己的上一层输出，观察误差跨过 Top-K 边界后怎样影响后续专家选择。
 
-`chapter04_attention_test` 构造 `FeedForward(4,8)`，输入 `[2,4]` 后检查输出仍为 `[2,4]`。跨章测试还把 Chapter02 的 `[1,2]` 张量送入 `LinearLayer(2,3)` 和 `FeedForward(2,3)`，分别验证 `[0.05,0.10,0.15]` 与 `[0.007,0.014]`。`chapter04_moe_feed_forward_test` 使用三个专家、Top-2 和共享专家，固定检查并列分数的选择顺序、归一化权重、合并结果与失败时输出不变。模型组件测试另外要求分组执行与逐词元执行一致，并核对专家分发表统计和失败原子性。
-
-CUDA 组件测试固定乱序行收集、加权散回、重复目标拒绝和索引越界，并用 CPU 公式核对设备路由器的稳定 Top-K、归一化权重与确定性专家分组。真实模型分别比较逐行复制与打包分发、主机路由与设备路由、主机建组与设备建组。当前端到端测量选择设备路由作为默认路径，设备建组保留为实验候选；具体负载、传输字节与配对样本见[实验资产登记表](../reference/experiment_assets.md#exp-gpu-31)。
-
-准备 Qwen1.5-MoE 后，可继续运行：
-
-```bash
-bash code/chapter04_attention/scripts/run_qwen15_moe_ffn.sh
-bash code/chapter04_attention/scripts/run_qwen15_moe_ffn_compare.sh
-bash code/chapter04_attention/scripts/run_qwen15_moe_decoder_compare.sh
-```
-
-第一个入口加载 layer-0 的真实 Router、packed experts 和共享专家，检查全专家 Softmax 后的 Top-4 权重、2048 维输出与有限性。第二个入口从 llama.cpp 捕获 layer-0 Attention、FFN 和层输出。第三个入口扩展到 24 层，并把两种误差分开报告：局部路径使用 llama.cpp 上一层输出，验证当前层 Top-K 与数值；累计路径使用教程自己的上一层输出，观察量化误差跨过 Top-K 边界后怎样改变后续专家选择。局部路径的 24 层专家集合全部一致，最大局部 MAE 为 `0.0418066`。
-
-准备 DeepSeek-V2-Lite 后，运行同一捕获入口可同时检查第 0 层稠密 FFN 和第 1 层 MoE：
-
-```bash
-bash code/chapter04_attention/scripts/run_deepseek_v2_lite_layer_capture.sh
-```
-
-第 1 层从第 0 层输出开始，自行执行 MLA、两条残差支路、64 选 6 路由专家和共享专家。同一入口继续执行完整 27 层和 LM Head，并检查中间量、最终候选分数与贪心词元。固定误差阈值与结果记录在实验资产表，正文只保留验证层次。
-
-CUDA 路径先用 Host Router 固定单层数值边界，再把相同点积、全专家 Softmax 和稳定 Top-6 迁到设备。设备端继续执行命中的路由专家和共享专家，并与 MLA 输出完成第二条残差。真实第 1 层双词元输出相对 CPU 的最大绝对误差为 `9.83e-7`；完整 27 层设备 Router A/B 保持词元一致。缓存位置只在整层成功后推进，失败时回退该层新增的压缩 K/V。
-
-下一节将把两条残差支路、两个 LayerNorm、注意力和 FFN 组装成一个完整的教学 `DecoderLayer`。
+CPU/CUDA 对照进一步核对专家编号、权重、FFN 输出和完整层输出。请求位置只在整层成功后推进，失败时回退该层新增 K/V。真实 Qwen1.5-MoE 与 DeepSeek-V2-Lite 的运行入口见[代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/README.md#运行与验证)，传输量和配对性能样本见[专家分组实验](../reference/experiment_assets.md#exp-gpu-31)。

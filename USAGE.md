@@ -15,7 +15,7 @@ git --version
 基础不足时，先按需完成 [Foundation](source/foundation/intro.md) 中的 C++、CMake 或 CTest 练习。随后按以下顺序学习：
 
 1. 运行 `bash code/chapter00_quickstart/run.sh`，确认 C++、CMake 和仓库入口可用。
-2. 按 [Chapter00](source/chapter00_quickstart/intro.md) 准备 llama.cpp 与 TinyLlama，运行 `bash code/chapter00_quickstart/run_real_inference.sh` 建立真实推理基线。
+2. 按 [Chapter00](source/chapter00_quickstart/README.md) 准备 llama.cpp 与 TinyLlama，运行 `bash code/chapter00_quickstart/run_real_inference.sh` 建立真实推理基线。
 3. 运行 `bash code/chapter01_tensor_loader/run.sh`，开始教程自己的 C++ 模型加载实现。
 4. 按 Chapter02–10 完成 CPU 主线；需要按阶段产物推进时，使用 [CPU 六任务学习计划](source/guides/cpu_learning_plan.md)。
 5. 完成 CPU 主线后，再选择 CUDA 或多模态扩展。
@@ -57,7 +57,7 @@ Chapter09 的性能 A/B 实验比较同一负载下的基线与候选实现，�
 | Chapter09 | 性能基准、性能剖析与证据 | `bash code/chapter09_performance/scripts/run.sh` |
 | Chapter10 | 服务核心、HTTP/SSE 与指标 | `bash code/chapter10_serving/scripts/run.sh` |
 
-每章先读 `intro.md` 和正文，再从 `code/<chapter>/README.md` 进入实现、测试和运行脚本。
+每章先读导读和正文，再从 `code/<chapter>/README.md` 进入实现、测试和运行脚本。
 
 ## 修改运行参数
 
@@ -129,7 +129,7 @@ npm run docs:check-links
 
 ## 阅读代码的方法
 
-1. 从章节 `intro.md` 确认上游输入、本章处理和下游输出。
+1. 从章节导读确认上游输入、本章处理和下游输出。
 2. 在正文中理解数据形状、公式、状态变化和设计理由。
 3. 用 `code/<chapter>/README.md` 找到实现文件、测试和运行入口。
 4. 先运行测试，再修改实现；优化时保留 CPU 参考实现或基准结果。
@@ -143,4 +143,4 @@ npm run docs:check-links
 | 算子 | Chapter03–05、CUDA | 一次计算做什么，由哪个 CPU/GPU 后端执行 |
 | 系统 | Chapter00、06–10 | 请求怎样推进、测量、回收并通过服务输出 |
 
-术语不明确时查[术语表](source/reference/glossary.md)，推导不明确时查[公式表](source/reference/formulas.md)，追踪跨章对象时查[系统与执行架构](source/reference/architecture.md)。运行失败时先执行对应章节的 `run.sh`；Chapter00 环境和模型问题见[排错页](source/chapter00_quickstart/05_troubleshooting.md)。
+术语不明确时查[术语表](source/reference/glossary.md)，推导不明确时查[公式表](source/reference/formulas.md)，追踪跨章对象时查[系统与执行架构](source/reference/architecture.md)。运行失败时先执行对应章节的 `run.sh`；Chapter00 环境和模型问题见[排错页](source/chapter00_quickstart/03_first_inference.md#排查问题)。

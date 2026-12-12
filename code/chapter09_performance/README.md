@@ -1,6 +1,6 @@
 # Chapter 09 代码：性能证据与优化决策
 
-本目录把一次性能实验整理成可复查证据：固定环境和负载，通过正确性检查，保存逐轮样本，再比较实现差异。原理与学习顺序见 [`Chapter09 导读`](../../source/chapter09_performance/next/intro.md)，已归档实验的负载、结果路径和适用边界见[实验资产登记表](../../source/reference/experiment_assets.md)。
+本目录把一次性能实验整理成可复查证据：固定环境和负载，通过正确性检查，保存逐轮样本，再比较实现差异。原理与学习顺序见 [`Chapter09 导读`](../../source/chapter09_performance/README.md)，已归档实验的负载、结果路径和适用边界见[实验资产登记表](../../source/reference/experiment_assets.md)。
 
 ## 代码架构
 
@@ -115,7 +115,7 @@ node code/chapter09_performance/scripts/import_legacy_evidence.mjs \
 
 CUDA 入口需要相应模型、CUDA Toolkit，性能剖析入口还需要 Nsight Systems 或 Nsight Compute。Profiler 附件用于解释原因，不能替代端到端 A/B 决策。已归档 CUDA 结果与默认路径结论见[实验资产登记表](../../source/reference/experiment_assets.md#多模态cuda-与正确性资产)。
 
-首次使用 `nsys` 或 `ncu` 时，先阅读 [`09.4 按问题选择性能剖析工具`](../../source/chapter09_performance/next/04_profiling_tools.md)。该节给出工具检查、报告导出、指标阅读和从计算核原因返回端到端 A/B 的完整顺序；本页只维护稳定的代码入口。
+首次使用 `nsys` 或 `ncu` 时，先阅读 [`09.4 按问题选择性能剖析工具`](../../source/chapter09_performance/04_profiling_tools.md)。该节给出工具检查、报告导出、指标阅读和从计算核原因返回端到端 A/B 的完整顺序；本页只维护稳定的代码入口。
 
 DeepSeek Tensor Prefill 剖析入口通过 `CHAPTER09_DEEPSEEK2_TENSOR_PREFILL_PROFILE_MLA_PATH=legacy|absorbed` 显式选择路径，默认值为 `absorbed`。结果元数据会记录该选择，避免把优化前后的 Kernel 分布混在同一结论中。
 

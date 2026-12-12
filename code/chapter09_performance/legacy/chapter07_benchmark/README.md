@@ -1,6 +1,6 @@
 # Chapter 07：Benchmark 基准测试与证据
 
-本目录把正确性测试、阶段耗时、事件 trace、热点摘要和 JSON/Chrome trace 组织成可重复的历史 benchmark 入口。当前学习说明见 [Chapter09 Performance](../../../../source/chapter09_performance/next/intro.md)。
+本目录把正确性测试、阶段耗时、事件 trace、热点摘要和 JSON/Chrome trace 组织成可重复的历史 benchmark 入口。当前学习说明见 [Chapter09 Performance](../../../../source/chapter09_performance/README.md)。
 
 ## 本章资产总览
 

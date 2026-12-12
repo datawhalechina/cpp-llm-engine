@@ -1,40 +1,21 @@
-# FQ04 CMake + CTest
+# FQ04：构建与测试注册
 
-## 任务
+C++ 接口和实现已提供，只补 `CMakeLists.txt` 中的 TODO，将源码组织成三个目标：
 
-把一个小工程拆成 library、demo 和 test 三个 target，并用 CTest 注册测试。
+| 目标 | 类型 | 源码 |
+| --- | --- | --- |
+| `fq04_arithmetic` | 静态或共享库 | `src/arithmetic.cpp` |
+| `fq04_demo` | 可执行程序 | `app/main.cpp` |
+| `fq04_test` | 测试程序 | `tests/arithmetic_test.cpp` |
 
-## 完成标准
+两个程序都直接链接该库，通过库获得公开头文件路径和 C++17 要求。启用 CTest 并注册 `fq04_test`；需要编译选项时使用 `target_compile_options`。
 
-- `cmake -S . -B build` 能完成配置。
-- library 被 demo 和 test 正确链接。
-- `ctest --test-dir build --output-on-failure` 能发现并运行测试。
-- 编译选项挂在 target 上，而不是污染全局环境。
-
-## 验证
-
-复制 starter 并完成 `CMakeLists.txt`，先验证自己的工程：
+在仓库根目录运行同一命令准备、检查答案：
 
 ```bash
-cp -r exercises/foundation/problems/fq04_cmake_ctest/starter /tmp/fq04-answer
-cmake -S /tmp/fq04-answer -B /tmp/fq04-answer/build
-cmake --build /tmp/fq04-answer/build
-ctest --test-dir /tmp/fq04-answer/build --output-on-failure
-/tmp/fq04-answer/build/fq04_demo
+bash exercises/foundation/solve.sh fq04
 ```
 
-再运行题库参考回归：
+按输出路径打开答案工程，补全 `CMakeLists.txt` 后重复同一命令。独立测试会链接你构建的库并调用其中的接口。
 
-```bash
-bash exercises/foundation/run_all.sh
-```
-
-## 提示
-
-- L0：先列出 target 和依赖方向。
-- L1：使用 `add_library`、`add_executable`、`target_link_libraries`。
-- L2：增加一个失败测试，确认 CTest 确实执行了测试程序。
-
-## 主线映射
-
-对应 [`foundation/02_cmake_build_basics`](/foundation/02_cmake_build_basics)。
+对应 [F02 构建基础](/foundation/02_cmake_build_basics)。

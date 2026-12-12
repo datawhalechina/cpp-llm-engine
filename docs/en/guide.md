@@ -4,7 +4,7 @@ Complete the CPU path first, then choose CUDA or multimodal extensions. For each
 
 ## Start Here
 
-1. Use [Chapter00](/chapter00_quickstart/intro) to establish a real TinyLlama baseline with llama.cpp.
+1. Use [Chapter00](/chapter00_quickstart/README) to establish a real TinyLlama baseline with llama.cpp.
 2. Visit [Foundation](/foundation/intro) only when you need C++, CMake, testing, or CUDA prerequisites.
 3. Continue through Chapter01–10 from model input to execution, runtime, cache, scheduling, performance, and serving.
 

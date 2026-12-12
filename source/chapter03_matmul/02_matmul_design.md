@@ -45,11 +45,3 @@ storage[offset + row * stride[0] + col * stride[1]]
 `MatMulOp` 先创建临时 `Matrix`，视图适配器先创建临时连续缓冲区。只有计算后端返回成功，结果才会写入调用者提供的输出。形状、地址或执行阶段失败时，调用者仍能读取提交前的完整数据。
 
 这段临时结果属于一次同步调用。后续 CUDA 和量化实现还会复用更大的工作区；工作区的容量、CUDA 流和复用时机分别在 [Chapter02 内存布局与复用](../chapter02_tensor_ops/04_memory_layout_and_reuse.md) 和 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/cuda/README.md">CUDA 代码设计</a>中展开。
-
-## 动手验证
-
-```bash
-bash code/chapter03_matmul/scripts/run.sh
-```
-
-测试覆盖合法矩阵、非零偏移视图、显式连续化，以及空引用、错误类型、越界、非连续布局和形状不匹配。所有输入检查通过后，再进入 [`03.3`](./03_cpu_reference.md) 阅读实际计算循环和独立复算方法。

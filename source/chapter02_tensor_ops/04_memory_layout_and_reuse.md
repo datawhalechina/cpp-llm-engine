@@ -1,73 +1,42 @@
 # 02.4 执行布局与内存复用
 
-前三节建立了拥有共享存储的 `Tensor`。算子入口还需要一个更小的非拥有对象描述地址和布局，并在布局不满足要求时显式物化。本节连接张量视图与执行边界，再用独立练习观察临时缓冲区复用的成本。
+把张量交给算子时，需要明确数据地址、布局和存活时间。布局不合适时可以复制为连续数据；反复使用的临时存储则可以保留为工作区，减少重复申请。
 
-## 从拥有对象导出执行 View
+## 把地址和布局交给算子
 
-`TensorContract` 保存形状、步长、存储偏移、存储字节数、数据类型和设备。`view_ref()` 把契约与只读存储地址组合成 `TensorViewRef`；`mutable_view_ref()` 为调用方已经准备好的输出存储提供可写引用：
+算子需要数据地址和布局，存储的分配与释放仍由 `Tensor` 管理。`view_ref()` 导出只读的 `TensorViewRef`，其中的 `TensorContract` 保存形状、步长、元素偏移、存储字节数、类型和设备。
 
-```text
-拥有对象 Tensor
-  ├─ view_ref()         -> const 地址 + TensorContract
-  └─ mutable_view_ref() ->       地址 + TensorContract
-```
+例如，连续 `[2,3]` 张量保存 `[0,1,2,3,4,5]`。取第二行得到视图 `row`，形状为 `[1,3]`、步长为 `[3,1]`、元素偏移为 `3`。`row` 持有共享存储句柄，而 `row.view_ref()` 只借用基址和布局；`mutable_view_ref()` 以同样方式提供可写引用。使用借用引用期间，须有持有该存储的 `Tensor` 存活。
 
-两种引用都不增加共享引用计数。调用方必须让对应 `Tensor` 或其他共享视图覆盖整个算子调用周期。可写引用可以转换为只读引用，反向转换则不允许。Chapter03–05 使用同一公共 View 检查地址范围、CPU Float32 类型和连续行优先布局。
+本章偏移以元素为单位，Float32 的偏移 `3` 对应 12 字节；Chapter01 的 `offset_bytes` 则直接以字节计。图中借用引用保存元素 `0` 的基址与偏移 `3`，`row.data()` 已指向元素 `3`，读取时直接使用返回地址。
 
-## 连续化把布局转换成本显式化
+![共享 Tensor 持有存储，借用引用只保存基址与布局，data 已含偏移](../assets/diagrams/chapter02-owning-borrowed-view.svg)
 
-跨行切片和转置通常产生非连续视图。只接受连续布局的算子不会静默复制；调用者先执行 `contiguous()`，让复制位置和成本保持可见：
+## 何时复制为连续数据
 
-```text
-连续输入     -> contiguous() -> 共享原存储和偏移
-非连续输入   -> contiguous() -> 按逻辑顺序复制到新存储
-```
+跨行切片和转置通常产生非连续视图。能按步长寻址的算子可以直接读取；只接受连续输入的算子需要调用方先执行 `contiguous()`：
 
-新存储使用 `offset=0` 和标准连续步长。`data()` 只为状态正常且连续的视图返回当前首元素地址，非连续视图返回空指针。零拷贝 View 减少复制，但访问顺序仍会影响缓存局部性；是否物化要结合下游算子的布局能力判断。
-
-## 临时缓冲区与持久化 Workspace
-
-逐次调用都创建临时 `vector`，会重复执行容量增长、分配和释放。Workspace 把临时存储提升为执行对象的一部分，只在容量不足时增长：
-
-```text
-required <= capacity : 复用已有存储
-required >  capacity : 扩容后执行，并记录一次增长
-```
-
-Workspace 适合生命周期清楚、同一时刻只由一个任务使用的中间结果。并发和异步执行还要保护复用时机，相关资源规则留到 Foundation CUDA 资源与 Chapter09 展开。
-
-持久化缓冲区也有成本。按最大负载保留容量会降低分配次数，却可能提高常驻内存。实现应记录容量和增长次数，而不是只观察运行时间。
-
-## 用原因指标比较内存路径
-
-FQ23 使用一个独立 CPU 小程序比较两条路径：逐行创建临时缓冲并传输，或者先写入持久化 Workspace 再执行一次传输。
-
-```text
-逐行路径：row0 copy -> row1 copy -> row2 copy
-打包路径：rows -> contiguous workspace -> one copy
-```
-
-打包路径减少传输调用，却增加一次 Workspace 写入，并可能保留更大的临时内存。因此至少同时记录：
-
-| 指标 | 回答的问题 |
+| 输入布局 | `contiguous()` 的结果 |
 | --- | --- |
-| 逻辑分配或扩容次数 | 是否仍在每轮重复申请临时存储 |
-| 打包字节数 | 为合并传输新增了多少内存写入 |
-| 传输调用次数 | 固定调用开销是否减少 |
-| 传输字节数 | 两条路径是否处理了相同数据量 |
-| 额外峰值存活字节 | Workspace 为复用保留了多少内存 |
+| 已连续 | 共享原存储，保留偏移 |
+| 非连续 | 按逻辑顺序复制到新存储，偏移为 0，使用连续步长 |
 
-这些原因指标解释路径差异，但不直接代表运行时间。两条路径先检查输出和传输字节一致，再按 Chapter09 的配对实验比较端到端时间。
+同一张量取两行的后两列时，形状变为 `[2,2]`，步长仍为 `[3,1]`。选中的元素是 `[1,2,4,5]`，中间跳过了元素 `3`；`contiguous()` 按这个逻辑顺序复制到新存储。
 
-## 在后续章节继续展开
+本章的 `data()` 只对有效且连续的视图返回首元素地址，非连续视图返回空指针。是否复制为连续数据，由下游算子的布局要求决定。
 
-| 内存问题 | 后续位置 |
-| --- | --- |
-| 量化权重减少模型体积和带宽 | [Chapter05 量化](../chapter05_quantization/intro.md) |
-| K/V 按块分配、引用与回收 | [Chapter07 K/V Cache](../chapter07_kv_cache/next/intro.md) |
-| Pinned Memory、Stream、Event 和异步复用 | [Foundation CUDA 资源](../foundation/12_cuda_resource_lifecycle.md) |
-| 分配、复制、峰值内存和流水线 A/B | [Chapter09 流水线优化](../chapter09_performance/next/06_pipeline_optimization.md) |
+## 怎样复用工作区
 
-## 验证与练习
+连续化解决元素排列问题，工作区（workspace）复用解决临时内存的生命周期问题。把缓冲区保存在执行对象中，后续调用需要的空间不超过已有大小时直接复用，只有更大输入才扩容；复用前须确认上一次使用已结束。
 
-先运行 `bash code/chapter02_tensor_ops/scripts/run.sh`，观察 View 与 `contiguous()` 的共享和复制边界。随后完成 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/problems/fq23_memory_pipeline/README.md"><code>FQ23 Memory Pipeline</code></a>：CPU 必做部分比较逐行临时缓冲与持久化打包 Workspace；CUDA 选做部分在 Foundation 资源规则上继续练习 Pinned Memory、异步 H2D 和槽位复用。
+独立练习 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/problems/fq23_memory_pipeline.cpp"><code>FQ23 内存打包流水线</code></a> 用 CPU 数组复制模拟传输。逐行路径每次将一行复制到临时数组，再交给接收器；打包路径先将所有行写入可复用工作区，再一次性交给接收器。首轮处理 3 行、每行 2 个 Float32 数值时：
+
+| 对比项 | 逐行临时数组 | 打包工作区 |
+| --- | --- | --- |
+| 临时缓冲区创建或增长次数 | 3 | 1 |
+| 模拟传输调用次数 | 3 | 1 |
+| 临时缓冲区高水位 | 8 字节 | 24 字节 |
+
+逐行路径每次保留 2 个数，占 8 字节；打包工作区保留 6 个数，占 24 字节。两条路径写入临时缓冲区的数据总量相同，模拟传输的数据总量也相同，均为 24 字节。后续输入不超过 6 个数时，打包工作区复用已有空间。
+
+表中只统计临时缓冲区，输入、接收器、返回数组和分配器预留容量另计。减少调用与申请是否带来加速，需要对相同输入进行配对计时；实际耗时与峰值内存的测量见 [Chapter09 流水线优化](../chapter09_performance/06_pipeline_optimization.md)。

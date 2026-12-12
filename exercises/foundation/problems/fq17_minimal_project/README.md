@@ -1,59 +1,21 @@
-# FQ17 Minimal Project Integration
+# FQ17：最小引擎工程
 
-## 任务
+补两处工程连接：`CMakeLists.txt` 中让 `engine_demo`、`engine_test` 链接 `foundation_engine`；`src/engine.cpp` 中补全 `EngineStep::run()`，返回工作区中暂存的输入值加1。
 
-把一个最小的推理 engine step 组织成可独立构建的 C++ 工程：library 提供 `EngineStep` 和 move-only `Workspace`，app 调用一次 step，test 验证结果和资源边界。
-
-## 完成标准
-
-- `cmake -S . -B build` 能配置，`cmake --build build` 能构建 `foundation_engine`、`engine_demo` 和 `engine_test`。
-- `engine_demo` 能调用 library 并输出 `result: 42`。
-- `ctest --test-dir build --output-on-failure` 能运行测试。
-- `Workspace` 禁止复制，支持移动，并在离开作用域时自动释放资源。
-- 编译选项挂在 library、app、test 对应 target 上，不依赖全局目录状态。
-
-## 验证
-
-在临时目录完成 starter 后运行：
+`Workspace` 的独占存储、移动与边界检查已提供。长度0抛 `std::invalid_argument`，越界访问抛 `std::out_of_range`；输入 `INT_MAX` 时的溢出保护也已提供。阅读头文件声明、源文件定义和库的公开包含路径，观察它们如何连接两个程序。
 
 ```bash
-cp -r exercises/foundation/problems/fq17_minimal_project/starter /tmp/fq17-answer
-cmake -S /tmp/fq17-answer -B /tmp/fq17-answer/build
-cmake --build /tmp/fq17-answer/build
-ctest --test-dir /tmp/fq17-answer/build --output-on-failure
-/tmp/fq17-answer/build/engine_demo
+bash exercises/foundation/solve.sh fq17
 ```
 
-预期输出：
+按输出路径打开答案工程，补完 TODO 后重复同一命令。演示程序输出 `result: 42`；独立用例检查其他输入、连续调用、移动、边界和失败恢复。
 
-```text
-result: 42
-```
+## 选做：可替换后端
 
-参考实现运行：
+1. 定义 `Backend` 接口，提供 `virtual ~Backend() = default` 和 `virtual int run(int input) = 0`。
+2. 用 `CpuBackend` 实现输入加1。
+3. 用 `make_backend("cpu")` 返回 `std::unique_ptr<Backend>`，未知名称抛出异常。
+4. 让 `EngineStep` 通过构造函数接收后端。
+5. 注入返回固定值的测试后端，验证引擎依赖接口。
 
-```bash
-bash exercises/foundation/run_all.sh
-```
-
-## 提示
-
-- L0：先画出 `foundation_engine -> engine_demo` 和 `foundation_engine -> engine_test` 的依赖图。
-- L1：将 `Workspace` 的声明放入 `include/engine.h`，实现放入 `src/engine.cpp`。
-- L2：使用 `std::unique_ptr<int[]>`，删除复制操作，给 library、app 和 test 分别设置 target 属性。
-
-## 选做：Backend 与 Factory
-
-基础验收通过后，把 `EngineStep` 的计算实现改造成可替换后端：
-
-1. 定义只有 `virtual int run(int input) = 0` 的 `Backend` 接口。
-2. 用 `CpuBackend` 实现当前的 `input + 1` 行为。
-3. 增加 `make_backend("cpu")`，返回 `std::unique_ptr<Backend>`；未知名称应抛出明确异常。
-4. 让 `EngineStep` 通过构造函数接收 `std::unique_ptr<Backend>`，不在内部判断后端名称。
-5. 在测试中注入返回固定值的 `FakeBackend`，证明 `EngineStep` 依赖接口而不是 CPU 实现。
-
-这个扩展不改变基础题的 `result: 42` 验收。它分别练习三项职责：Backend 接口定义可替换边界，Factory 集中创建实现，Fake Backend 隔离测试。对应真实代码中的 CPU/CUDA 执行后端和请求执行器工厂。
-
-## 主线映射
-
-对应 [`foundation/09_minimal_cpp_cuda_project`](/foundation/09_minimal_cpp_cuda_project)、[`foundation/02_cmake_build_basics`](/foundation/02_cmake_build_basics)、[`foundation/05_oop_and_design_basics`](/foundation/05_oop_and_design_basics) 和 [`chapter01_tensor_loader`](/chapter01_tensor_loader/intro)。
+选做在答案副本中进行，默认验收保持当前接口。对应 [F09 最小项目](/foundation/09_minimal_cpp_cuda_project)。

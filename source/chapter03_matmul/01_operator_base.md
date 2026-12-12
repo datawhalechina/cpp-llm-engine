@@ -18,15 +18,9 @@ public:
 
 多一层调用接口会增加一个类和一次分派，也让形状校验与计算实现分别测试。Chapter04 采用独立的教学线性层，并复用本章的形状检查、乘加公式和数值基线。实际计算代码可以沿 `MatMulOp → 计算后端 → 计算内核` 找到。
 
+调用方选择执行接口并准备对应设备的内存。CPU 路径构造 `MatMulOp` 时指定计算后端，默认使用 CPU 参考实现；CUDA 则通过独立接口接收设备指针与 CUDA 流。两者复用 `MatmulRequest` 中的 `M、N、K` 和结果语义。
+
 ![算子、计算后端与内核分层](../assets/diagrams/chapter03-operator-backend-kernel.svg)
-
-| 层次 | 回答的问题 | 本章对象 |
-| --- | --- | --- |
-| 算子 | 输入是否合法，要提交什么计算 | `MatMulOp`、`tensor_matmul_adapter` |
-| 计算后端 | 在哪类设备上执行，如何返回状态 | `CpuReferenceMatmulBackend`、cuBLAS 扩展 |
-| 计算内核 | 怎样遍历地址并完成乘加 | CPU 三重循环、`cublasSgemm` |
-
-CPU 路径把 `MatmulRequest` 交给核心 `MatmulBackend` 接口。CUDA 路径复用 `M、N、K` 和结果语义，但通过独立接口显式接收设备指针与 CUDA 流。这里复用的是计算约定，不是同一个执行对象。
 
 ## Matrix 怎样连接 Chapter02 的视图
 
@@ -40,13 +34,3 @@ CPU 路径把 `MatmulRequest` 交给核心 `MatmulBackend` 接口。CUDA 路径�
 | `TensorContract` | 保存形状、步长、偏移、类型和设备 | 检查视图是否能安全参与计算 |
 
 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter03_matmul/src/tensor_matmul_adapter.cpp"><code>tensor_matmul_adapter.cpp</code></a> 把视图首地址和二维形状整理成矩阵乘法请求。这样可以先用 `Matrix` 学会算法，再用同一套地址检查处理 Chapter02 的真实视图。
-
-## 动手验证
-
-运行下面的命令：
-
-```bash
-bash code/chapter03_matmul/scripts/run.sh
-```
-
-示例应输出一个 `2x2` 结果，CTest 同时检查 `Operator` 调用、`Matrix::contract()` 和 Chapter02 视图接入。接下来阅读 [`03.2`](./02_matmul_design.md)，看一次请求从形状检查走到结果写回。

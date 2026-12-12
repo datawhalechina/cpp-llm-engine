@@ -23,7 +23,7 @@
 | [TensorRT-LLM 量化](https://nvidia.github.io/TensorRT-LLM/features/quantization.html) | 可用 ModelOpt 离线量化生成模型资产，再由设备运行时执行；权重/激活精度与 K/V 精度分别配置 | 校准、资产格式和运行时计算核分别属于哪一层 |
 | [DeepInfer 配置检查](https://github.com/deepseek-ai/DeepInfer/blob/main/deepinfer/hugging_face/config.py) | 当前 HF 接入检查 FP8 量化方法、FP4 专家、动态激活与块缩放配置，绑定受支持的模型布局 | 模型资产和硬件计算核强耦合时，为什么应在加载时拒绝不匹配配置 |
 
-教程的 GGUF Q4_K/Q5_K 等块格式与 FP8/FP4 是不同表示，不能只凭位宽互换。权重量化与激活量化在本章讨论，动态历史状态的量化继续看 [Chapter07 的 K/V 量化](../chapter07_kv_cache/next/06_production_extensions.md#kv-cache-量化改变什么)。
+教程的 GGUF Q4_K/Q5_K 等块格式与 FP8/FP4 是不同表示，不能只凭位宽互换。权重量化与激活量化在本章讨论，动态历史状态的量化继续看 [Chapter07 的 K/V 量化](../chapter07_kv_cache/06_production_extensions.md#kv-cache-量化改变什么)。
 
 ## 教学实现与生产实现
 
@@ -46,11 +46,3 @@
 | [llama.cpp](../reference/ecosystem/local_and_delivery.md#llama-cpp) | GGUF block、非线性码表与 CPU 量化 kernel |
 | [vLLM](../reference/ecosystem/production_frameworks.md#vllm) | quant method 与模型 Linear 的绑定 |
 | [TensorRT-LLM](../reference/ecosystem/production_frameworks.md#tensorrt-llm) | GPU 量化 kernel、workspace 和执行策略 |
-
-## 验证与衔接
-
-```bash
-bash code/chapter05_quantization/scripts/run.sh
-```
-
-先用组件测试确认九种量化格式共享线性层接口，再用集成测试核对 Q4_K/Q6_K/Q8_0 如何接收 Chapter02 激活视图。前者覆盖格式实现，后者检查公共激活接口；[`05.8 量化在生成运行时中的位置`](./08_quantization_in_serving_runtime.md) 将继续追踪解码器和生成运行时怎样调用该接口。

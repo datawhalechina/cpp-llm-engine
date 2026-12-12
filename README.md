@@ -35,7 +35,7 @@ c++ --version
 git --version
 ```
 
-安装方法见 [Chapter00 环境准备](source/chapter00_quickstart/01_environment_setup.md)。如果还不熟悉 C++ 所有权、CMake 或 CTest，先按需完成 [Foundation](source/foundation/intro.md) 的对应练习。
+安装方法见 [Chapter00 环境准备](source/chapter00_quickstart/01_environment_and_build.md)。如果还不熟悉 C++ 所有权、CMake 或 CTest，先按需完成 [Foundation](source/foundation/intro.md) 的对应练习。
 
 ### 2. 运行入门检查
 
@@ -49,7 +49,7 @@ bash code/chapter00_quickstart/run.sh
 
 ### 3. 建立真实模型基线
 
-按照[构建 llama.cpp](source/chapter00_quickstart/02_clone_and_build_llamacpp.md)和[准备 TinyLlama](source/chapter00_quickstart/03_download_tinyllama.md)完成一次性准备，然后运行：
+按照[构建 llama.cpp](source/chapter00_quickstart/01_environment_and_build.md#构建-llama-cpp)和[准备 TinyLlama](source/chapter00_quickstart/02_model_preparation.md)完成一次性准备，然后运行：
 
 ```bash
 bash code/chapter00_quickstart/run_real_inference.sh
@@ -76,17 +76,17 @@ bash code/chapter01_tensor_loader/run.sh
 | 章节与正文 | 学习内容 | 代码与运行 |
 | --- | --- | --- |
 | [Foundation](source/foundation/intro.md) | C++ 与工程基础 | [练习说明](exercises/foundation/README.md) |
-| [Chapter00](source/chapter00_quickstart/intro.md) | 环境与真实推理基线 | [代码说明](code/chapter00_quickstart/README.md) |
-| [Chapter01](source/chapter01_tensor_loader/intro.md) | 模型加载与分词器 | [代码说明](code/chapter01_tensor_loader/README.md) |
-| [Chapter02](source/chapter02_tensor_ops/intro.md) | 张量与内存 | [代码说明](code/chapter02_tensor_ops/README.md) |
-| [Chapter03](source/chapter03_matmul/intro.md) | 算子与计算后端 | [代码说明](code/chapter03_matmul/README.md) |
-| [Chapter04](source/chapter04_attention/intro.md) | 注意力与解码器 | [代码说明](code/chapter04_attention/README.md) |
-| [Chapter05](source/chapter05_quantization/intro.md) | 量化与反量化计算 | [代码说明](code/chapter05_quantization/README.md) |
-| [Chapter06](source/chapter06_generation/next/intro.md) | 生成运行时 | [代码说明](code/chapter06_generation/README.md) |
-| [Chapter07](source/chapter07_kv_cache/next/intro.md) | 分页缓存与共享前缀 | [代码说明](code/chapter07_kv_cache/README.md) |
-| [Chapter08](source/chapter08_scheduling/next/intro.md) | 调度与批处理 | [代码说明](code/chapter08_scheduling/README.md) |
-| [Chapter09](source/chapter09_performance/next/intro.md) | 性能测量与优化验证 | [代码说明](code/chapter09_performance/README.md) |
-| [Chapter10](source/chapter10_serving/next/intro.md) | HTTP/SSE 推理服务 | [代码说明](code/chapter10_serving/README.md) |
+| [Chapter00](source/chapter00_quickstart/README.md) | 环境与真实推理基线 | [代码说明](code/chapter00_quickstart/README.md) |
+| [Chapter01](source/chapter01_tensor_loader/README.md) | 模型加载与分词器 | [代码说明](code/chapter01_tensor_loader/README.md) |
+| [Chapter02](source/chapter02_tensor_ops/README.md) | 张量与内存 | [代码说明](code/chapter02_tensor_ops/README.md) |
+| [Chapter03](source/chapter03_matmul/README.md) | 算子与计算后端 | [代码说明](code/chapter03_matmul/README.md) |
+| [Chapter04](source/chapter04_attention/README.md) | 注意力与解码器 | [代码说明](code/chapter04_attention/README.md) |
+| [Chapter05](source/chapter05_quantization/README.md) | 量化与反量化计算 | [代码说明](code/chapter05_quantization/README.md) |
+| [Chapter06](source/chapter06_generation/README.md) | 生成运行时 | [代码说明](code/chapter06_generation/README.md) |
+| [Chapter07](source/chapter07_kv_cache/README.md) | 分页缓存与共享前缀 | [代码说明](code/chapter07_kv_cache/README.md) |
+| [Chapter08](source/chapter08_scheduling/README.md) | 调度与批处理 | [代码说明](code/chapter08_scheduling/README.md) |
+| [Chapter09](source/chapter09_performance/README.md) | 性能测量与优化验证 | [代码说明](code/chapter09_performance/README.md) |
+| [Chapter10](source/chapter10_serving/README.md) | HTTP/SSE 推理服务 | [代码说明](code/chapter10_serving/README.md) |
 
 ### 推理策略
 

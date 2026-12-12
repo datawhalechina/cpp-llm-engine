@@ -4,28 +4,30 @@
 
 ## 对象映射
 
-| 教程对象 | PyTorch | ggml / `llama.cpp` | vLLM 运行时 | 阅读重点 |
-| --- | --- | --- | --- | --- |
-| 共享存储（`storage_`） | Storage 与 Tensor 视图 | 张量数据缓冲区 / 后端缓冲区 | 缓存张量和执行缓冲区 | 谁拥有底层内存 |
-| `shape`、`stride`、`offset` | size、stride、storage offset | `ggml_tensor` 元数据 | 块表、槽位映射、张量视图 | 逻辑索引怎样落到物理位置 |
-| `reshape` | `view` / `reshape` | 变形/视图图算子 | 模型执行器中的形状变换 | 是否要求连续布局 |
-| `slice` | 索引与窄视图 | 视图/偏移操作 | K/V 块或词元窗口寻址 | 子窗口是否复制数据 |
-| `transpose` | `transpose` / `permute` | 置换/转置图算子 | Q/K/V 轴变换 | 交换轴后是否连续 |
-| `contiguous()` | `contiguous()` | 连续化/复制图算子 | 模型执行器中的布局整理 | 何时分配新缓冲区 |
-| `TensorContract` | 算子输入检查 | 后端的形状/类型检查 | 工作进程/后端输入约束 | 错误在哪一层被拒绝 |
-| 持久化 Workspace | 算子临时张量与缓存分配 | 后端执行缓冲区 | 模型执行器的中间缓冲区 | 容量由谁增长、何时可以复用 |
+下面按对象职责对照。教程的 `reshape` 只接受连续视图；PyTorch 的 [`view`](https://docs.pytorch.org/docs/stable/generated/torch.Tensor.view.html) 接受形状与步长兼容的布局，[`reshape`](https://docs.pytorch.org/docs/stable/generated/torch.reshape.html) 还可以通过复制完成变形。
+
+| 教程对象 | Python（PyTorch） | ggml / `llama.cpp` | vLLM 运行时 |
+| --- | --- | --- | --- |
+| 共享存储（`storage_`） | Storage 与 Tensor 视图 | 张量数据缓冲区 / 后端缓冲区 | 缓存张量和执行缓冲区 |
+| `shape`、`stride`、`offset` | size、stride、storage offset | `ggml_tensor` 元数据 | 块表、槽位映射、张量视图 |
+| `reshape` | `view`（共享）/ `reshape`（可能复制） | 变形/视图图算子 | 模型执行器中的形状变换 |
+| `slice` | 基本切片与 `narrow` 视图 | 视图/偏移操作 | K/V 块或词元窗口寻址 |
+| `transpose` | `transpose` / `permute` | 置换/转置图算子 | Q/K/V 轴变换 |
+| `contiguous()` | `contiguous()` | 连续化/复制图算子 | 模型执行器中的布局整理 |
+| `TensorContract` | 算子输入检查 | 后端的形状/类型检查 | 工作进程/后端输入约束 |
+| FQ23 的可复用工作区 | 算子临时张量与缓存分配 | 后端执行缓冲区 | 模型执行器的中间缓冲区 |
 
 ## 教学实现与生产实现
 
 本章使用连续 CPU Float32 存储；视图可以通过步长表达非连续布局，算子入口再决定是否要求连续。
 
-| 本章可验证对象 | 生产系统常见能力 | 学习顺序 |
-| --- | --- | --- |
-| 1–4 维变形、按轴切片和按轴转置 | 广播、任意维数和内存格式 | 先覆盖 LLM 常用布局 |
-| 形状、步长、偏移检查与显式连续化 | 更多内存格式和异步复制 | 在调用位置观察复制成本 |
-| FQ23 的持久化 CPU Workspace | 内存池、分配器和设备 Workspace | 先记录增长次数、复制调用和额外峰值内存 |
-| CPU 生命周期与越界检查 | GPU 分配器、CUDA 流和异步释放 | 在计算后端继续学习设备生命周期 |
-| 线性窗口切片 | 分页 K/V、前缀共享和写时复制 | 缓存与调度分别由 Chapter07/08 承接 |
+| 本章与配套练习 | 生产系统常见能力 |
+| --- | --- |
+| 1–4 维变形、按轴切片和按轴转置 | 广播、任意维数和内存格式 |
+| 形状、步长、偏移检查与显式连续化 | 更多内存格式和异步复制 |
+| FQ23 的持久化 CPU 工作区 | 内存池、分配器和设备工作区 |
+| CPU 生命周期与越界检查 | GPU 分配器、CUDA 流和异步释放 |
+| 线性窗口切片 | 分页 K/V、前缀共享和写时复制 |
 
 ## 继续阅读源码
 

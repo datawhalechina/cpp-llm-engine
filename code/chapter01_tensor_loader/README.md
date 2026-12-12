@@ -1,6 +1,6 @@
 # Chapter 01：模型加载与输入对象
 
-本目录把教学格式或 GGUF 中的配置、分词信息和权重转换为教程内部对象。完整学习顺序见 [`source/chapter01_tensor_loader`](../../source/chapter01_tensor_loader/intro.md)。
+本目录把教学格式或 GGUF 中的配置、分词信息和权重转换为教程内部对象。完整学习顺序见 [`source/chapter01_tensor_loader`](../../source/chapter01_tensor_loader/README.md)。
 
 ## 代码架构
 
@@ -101,6 +101,8 @@ bash code/chapter01_tensor_loader/run.sh
 bash code/chapter01_tensor_loader/run_real_tokenizer.sh
 ```
 
+固定 TinyLlama GGUF 对 `Hello TinyLlama` 的结果为 `15043,18439,1460,29931,5288,29874`，共 6 个词元，反分词恢复原文。该序列属于这份模型词表，更换模型后使用各自的基准结果。
+
 Qwen3 使用独立固定资产建立第二套真实 Loader 基线：
 
 ```bash
@@ -115,7 +117,7 @@ Qwen1.5-MoE 使用独立布局验证 Router、打包专家和共享专家权重�
 bash code/chapter01_tensor_loader/run_qwen15_moe_schema.sh
 ```
 
-输出 `schema: qwen2moe tensors valid` 表示权重名称和形状通过检查。真实 FFN 执行由 Chapter04 的模型适配入口继续验证。
+预期输出包含 `schema: qwen2moe tensors valid`、`decoder layers: 24` 和 `experts selected/total: 4/60`，表示权重名称、形状和专家布局通过检查。真实 FFN 执行由 Chapter04 的模型适配入口继续验证。
 
 DeepSeek-V2-Lite 使用固定 GGUF 验证 MLA 元数据、第一层稠密 FFN 和后续 MoE 层：
 
@@ -123,7 +125,7 @@ DeepSeek-V2-Lite 使用固定 GGUF 验证 MLA 元数据、第一层稠密 FFN �
 bash code/chapter01_tensor_loader/run_deepseek_v2_lite_schema.sh
 ```
 
-脚本检查 27 层、377 个张量、64 选 6 专家和压缩 K/V 维度。默认测试还验证组合 `attn_kv_b` 与拆分 K-B/V-B 布局，并确认 Q2_K、IQ4_NL 原始块能分别进入稠密层和 MoE 层权重对象。`code/model` 使用这些层输入构建完整的 27 层 CPU 解码器。
+预期输出包含 `schema: deepseek2 tensors valid`、`MLA key/value length: 192/128`、`leading dense layers: 1` 和 `experts selected/total: 6/64`。脚本检查 27 层、377 个张量及压缩 K/V 维度；默认测试还验证组合 `attn_kv_b` 与拆分 K-B/V-B 布局，并确认 Q2_K、IQ4_NL 原始块能分别进入稠密层和 MoE 层权重对象。`code/model` 使用这些层输入构建完整的 27 层 CPU 解码器。
 
 ## 扩展入口
 
@@ -131,7 +133,7 @@ bash code/chapter01_tensor_loader/run_deepseek_v2_lite_schema.sh
 
 | 方向 | 后续入口 |
 | --- | --- |
-| 真实 Decoder | [`code/model`](../model) 与 [Chapter04](../../source/chapter04_attention/06_real_tinyllama_decoder.md) |
+| 真实 Decoder | [`code/model`](../model) 与 [Chapter04](../../source/chapter04_attention/05_real_model_integration.md) |
 | Q2_K/Q3_K/Q4_K/Q5_0/Q5_1/Q5_K/Q6_K/Q8_0/IQ4_NL 数值执行 | [`code/chapter05_quantization`](../chapter05_quantization) |
 | CUDA 权重上传 | [`code/cuda`](../cuda) |
 | 多模态 mmproj | [`code/multimodal`](../multimodal) |
