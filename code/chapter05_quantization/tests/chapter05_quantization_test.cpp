@@ -137,6 +137,60 @@ int main() {
         CPP_LLM_CHECK(suite, near(reference_output.at(1, 1), quantized_output.at(1, 1), 1e-5f));
     });
 
+    suite.run("INT8 weight generation rounds fractional values", [&] {
+        const QuantizedLinear linear(1, 2, 0.15f);
+        CPP_LLM_REQUIRE(suite, linear.ready());
+        CPP_LLM_CHECK(suite, linear.quantized_weight().at_int8(0, 0) == 1);
+        CPP_LLM_CHECK(suite, linear.quantized_weight().at_int8(0, 1) == 1);
+        CPP_LLM_CHECK(suite, near(linear.quantized_weight().at(0, 0), 0.15f));
+    });
+
+    suite.run("INT8 weight generation rounds half values away from zero", [&] {
+        const QuantizedLinear linear(1, 1, 0.2f);
+        CPP_LLM_REQUIRE(suite, linear.ready());
+        CPP_LLM_CHECK(suite, linear.quantized_weight().at_int8(0, 0) == 1);
+    });
+
+    suite.run("INT8 weight generation saturates before integer conversion", [&] {
+        for (const float scale : {0.0001f, std::numeric_limits<float>::denorm_min()}) {
+            const QuantizedLinear linear(1, 2, scale);
+            CPP_LLM_REQUIRE(suite, linear.ready());
+            CPP_LLM_CHECK(suite, linear.quantized_weight().at_int8(0, 0) == 127);
+            CPP_LLM_CHECK(suite, linear.quantized_weight().at_int8(0, 1) == 127);
+        }
+    });
+
+    suite.run("INT8 Linear rejects invalid scales before generating weights", [&] {
+        const Tensor input = Tensor::from_float(1, 1, {1.0f});
+        for (const float scale : {
+                 0.0f, -0.1f, std::numeric_limits<float>::infinity(),
+                 -std::numeric_limits<float>::infinity(),
+                 std::numeric_limits<float>::quiet_NaN()}) {
+            const QuantizedLinear linear(1, 1, scale);
+            CPP_LLM_CHECK(suite, !linear.ready());
+            CPP_LLM_CHECK(suite, !linear.quantized_weight().ready());
+            CPP_LLM_CHECK(suite, !linear.forward(input).ready());
+        }
+    });
+
+    suite.run("INT8 Linear rejects invalid dimensions before allocation", [&] {
+        const auto max_size = std::numeric_limits<std::size_t>::max();
+        CPP_LLM_CHECK(suite, !QuantizedLinear(0, 1).ready());
+        CPP_LLM_CHECK(suite, !QuantizedLinear(1, 0).ready());
+        CPP_LLM_CHECK(suite, !QuantizedLinear(0, max_size).ready());
+        CPP_LLM_CHECK(suite, !QuantizedLinear(max_size, 2).ready());
+        CPP_LLM_CHECK(suite, !QuantizedLinear(2, max_size).ready());
+    });
+
+    suite.run("INT8 Linear uses rounded weights in its output", [&] {
+        const QuantizedLinear linear(2, 1, 0.15f);
+        const Tensor input = Tensor::from_float(2, 2, {1.0f, 2.0f, -1.0f, -2.0f});
+        const Tensor output = linear.forward(input);
+        CPP_LLM_REQUIRE(suite, output.ready());
+        CPP_LLM_CHECK(suite, near(output.at(0, 0), 0.45f));
+        CPP_LLM_CHECK(suite, near(output.at(1, 0), -0.45f));
+    });
+
     suite.run("Q3_K block decoding and policy match fixed golden", [&] {
         const auto weights = make_q3k_block();
         std::vector<float> decoded;
