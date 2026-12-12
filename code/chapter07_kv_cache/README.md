@@ -1,6 +1,6 @@
 # Chapter 07 代码：分页 KV Cache
 
-本目录把逻辑词元位置映射到固定大小物理块，并保存每层真实 K/V。先阅读 [`Chapter07 导读`](../../source/chapter07_kv_cache/next/intro.md)，再沿事务接口进入源码。
+本目录把逻辑词元位置映射到固定大小物理块，并保存每层真实 K/V。先阅读 [`Chapter07 导读`](../../source/chapter07_kv_cache/README.md)，再沿事务接口进入源码。
 
 ## 代码架构
 

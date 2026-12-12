@@ -58,6 +58,9 @@ complicated_old/
 # Personal audit scripts and notes
 /scripts/local/
 
+# Learner answers prepared by the Foundation solve entry point
+/exercises/foundation/answers/
+
 # Large local model or dataset downloads
 *.gguf
 *.ggml

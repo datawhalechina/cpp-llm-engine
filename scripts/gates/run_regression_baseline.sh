@@ -78,7 +78,7 @@ run_and_check \
     foundation_starters \
     "cd '${repo_root}' && bash scripts/checks/check_foundation_starters.sh" \
     "Foundation starter contract passed" \
-    "FQ04 starts with zero tests; FQ17 builds but its behavior test fails until completed"
+    "Foundation solve contract passed: all 23 exercises independently graded"
 
 run_and_check \
     foundation_metadata \

@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
   <title id="title">TinyLlama 22 个解码器块的层级结构</title>
-  <desc id="desc">TinyLlama 从 token embedding 进入 blk.0 到 blk.21 共 22 个重复 Decoder Block，再经过 output norm 和 LM head 产生 logits。下半部分展开单个 Decoder Block，并展示共享 Decoder 实现如何进入 Chapter01 数值对照和 Chapter06 Runtime golden test。</desc>
+  <desc id="desc">TinyLlama 从 token embedding 进入 blk.0 到 blk.21 共 22 个重复 Decoder Block，再经过 output norm 和 LM head 产生 logits。下半部分展开单个 Decoder Block，并展示同一解码器如何用于 Chapter04/05 数值对照和 Chapter06 生成验证。</desc>
   <defs>
-    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+    <marker markerUnits="userSpaceOnUse" id="arrow" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto">
       <path d="M0 0L10 5L0 10Z" fill="#64748b"/>
     </marker>
     <linearGradient id="page" x1="0" y1="0" x2="1" y2="1">
@@ -128,7 +128,7 @@
     <text x="394" y="658" font-size="12" fill="#334155">固定贪心序列 · 双上下文隔离</text>
 
     <rect x="742" y="582" width="342" height="98" rx="12" fill="#fff7ed" stroke="#fdba74"/>
-    <text x="764" y="610" font-size="14" font-weight="700" fill="#c2410c">Chapter06 · Runtime 闸门</text>
+    <text x="764" y="610" font-size="14" font-weight="700" fill="#c2410c">Chapter06 · 生成验证</text>
     <text x="764" y="636" font-size="12" fill="#7c2d12">Tokenizer → Provider → Sampler</text>
     <text x="764" y="658" font-size="12" fill="#7c2d12">基准词元匹配 · CTest 通过</text>
   </g>

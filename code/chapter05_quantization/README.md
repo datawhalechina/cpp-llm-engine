@@ -1,10 +1,12 @@
 # Chapter 05：量化与 CPU/GPU 后端
 
-本目录从教学 INT8 张量进入 GGUF 分块量化格式，并用同一组输入比较完整反量化、边解码边点积和可选 SIMD 路径。TinyLlama 使用 Q4_K/Q6_K，SmolVLM 使用 Q8_0，Qwen1.5-MoE 混用 Q3_K/Q4_K/Q5_0/Q5_1/Q5_K，DeepSeek-V2-Lite 还需要 Q2_K 与 IQ4_NL。`code/cuda` 同时保留完整反量化加 cuBLAS 的正确性基线，以及单词元和小批量融合 GEMV。阅读代码前先看 [Chapter05 导读](../../source/chapter05_quantization/intro.md)，理解量化误差、分块布局和仅权重量化路径。
+本目录从教学 INT8 张量进入 GGUF 分块量化格式，并用同一组输入比较完整反量化、边解码边点积和可选 SIMD 路径。TinyLlama 使用 Q4_K/Q6_K，SmolVLM 使用 Q8_0，Qwen1.5-MoE 混用 Q3_K/Q4_K/Q5_0/Q5_1/Q5_K，DeepSeek-V2-Lite 还需要 Q2_K 与 IQ4_NL。`code/cuda` 同时保留完整反量化加 cuBLAS 的正确性基线，以及单词元和小批量融合 GEMV。阅读代码前先看 [Chapter05 导读](../../source/chapter05_quantization/README.md)，理解量化误差、分块布局和仅权重量化路径。
 
 ## 代码架构
 
-Chapter01 持有 GGUF 文件缓冲区和模型权重，Chapter05 的 `QuantizedMatrixView` 只借用打包载荷；模型对象必须活得比解码器和所有线性层调用更久。Float32 激活由 Chapter02 视图传入，CPU 策略选择已注册后端，CUDA 则由独立执行上下文管理设备权重和工作区。跨章适配器先写临时结果，整批成功后才提交到调用方输出。
+Chapter01 把 GGUF 权重读入 `Tensor` 的共享字节存储，上层模型持有权重对象。Chapter05 的 `QuantizedMatrixView` 借用这份载荷，权重持有者须覆盖所有线性层调用。Float32 激活由 Chapter02 视图传入，CPU 策略选择已注册后端，CUDA 则由独立执行上下文管理设备权重和工作区。跨章适配器先写临时结果，整批成功后才提交到调用方输出。
+
+教学 `QuantizedLinear` 按 `[in_features,out_features]` 生成小尺寸权重，以 `std::round` 舍入、限幅到 `[-127,127]` 后保存为 INT8。零维、元素数溢出或非有限、非正缩放因子使对象保持未就绪；检查在分配和整数转换之前完成。
 
 ```text
 packed 权重 + Float32 激活
@@ -51,7 +53,7 @@ packed 权重 + Float32 激活
 
 | 顺序 | 文件 | 阅读重点 | 对应验证 |
 | --- | --- | --- | --- |
-| 1 | `src/tensor.cpp`、`src/dequantize_op.cpp` | INT8、缩放因子和教学反量化路径 | `chapter05_quantization_test` 的 Tensor 与 INT8 用例 |
+| 1 | `src/tensor.cpp`、`src/dequantize_op.cpp`、`src/quantized_linear.cpp` | INT8 舍入、饱和、反量化与非法输入 | `chapter05_quantization_test` 的 Tensor 与 INT8 用例 |
 | 2 | `src/q*_dequantize.cpp`、`src/q5k_linear.cpp` | 各 GGUF block 如何恢复数值 | 九种 GGUF 格式的固定结果 |
 | 3 | `src/q4k_kernel.cpp`、`src/q6k_kernel.cpp`、`src/q*_linear.cpp` | 参考实现、标量线性层和计算后端接口 | 参考、标量与 AVX2 数值对照 |
 | 4 | `src/quantized_linear_policy.cpp` | 格式、CPU 能力与已注册 backend 怎样决定执行实现 | policy 缺失、非法类型和可用 AVX2 用例 |

@@ -4,14 +4,16 @@
 #pragma once
 
 #include "chapter05_quantization/dequantize_op.h"
-#include "chapter05_quantization/linear_layer.h"
 
 #include <cstddef>
+#include <vector>
 
 namespace chapter05_quantization {
 
 class QuantizedLinear final {
 public:
+    // Weights use [in_features, out_features]; invalid shapes or scales leave it unready.
+    // Each weight is rounded to nearest (half away from zero), then clamped to [-127, 127].
     QuantizedLinear(std::size_t in_features = 0,
                     std::size_t out_features = 0,
                     float weight_scale = 0.1f);

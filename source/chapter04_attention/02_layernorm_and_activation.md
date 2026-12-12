@@ -14,6 +14,8 @@ variance = sum((x_i - mean)^2) / D
 y_i = (x_i - mean) / sqrt(variance + epsilon) * gamma_i + beta_i
 ```
 
+例如，输入行 `[1,2]` 的均值是 `1.5`、方差是 `0.25`。取 `gamma=1`、`beta=0`、`epsilon=1e-5`，输出约为 `[-0.99998,0.99998]`。另一行会独立计算自己的统计量。
+
 | 对象 | 当前值或形状 | 作用 |
 | --- | --- | --- |
 | 输入与输出 | `[T,D]` | 词元数和隐藏维度保持不变 |
@@ -50,15 +52,3 @@ SiLU(x) = x / (1 + exp(-x))
 | 作用 | 建立可读组合结构 | 匹配真实模型配置和权重 |
 
 `apply_activation()` 位于 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/src/feed_forward.cpp"><code>feed_forward.cpp</code></a>，当前枚举包含教学路径实际执行的 ReLU。TinyLlama 的 RMSNorm 和 SwiGLU 位于真实 CPU 解码器路径，并读取对应 GGUF 权重。
-
-## 验证与衔接
-
-运行：
-
-```bash
-bash code/chapter04_attention/scripts/run.sh
-```
-
-`chapter04_attention_test` 使用 `[2,4]` 输入验证 `LayerNorm(4)` 已就绪，输出仍为 `[2,4]`；跨章测试将 Chapter02 的 `[1,2]` 张量归一化为约 `[-0.99998,0.99998]`，并检查错误输出形状不覆盖已有数据。同一测试随后把归一化对象交给完整 `DecoderLayer`。检查实现时应确认每一行独立统计、`epsilon` 位于平方根内部、ReLU 把负值变为零且保留正值。
-
-下一节会把线性层、ReLU 和第二个线性层组合成保持 `[T,D]` 输入输出形状的 FFN。

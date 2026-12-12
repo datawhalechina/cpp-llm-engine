@@ -10,7 +10,7 @@
 X[R,K] × W[K,N] -> Y[R,N]
 ```
 
-`R` 表示本次一起计算的输入行数：
+GEMV 是通用矩阵向量乘法（General Matrix-Vector Multiplication），GEMM 是通用矩阵矩阵乘法（General Matrix-Matrix Multiplication）。`R` 表示本次一起计算的输入行数，决定计算呈现为单向量还是多行矩阵：
 
 | 推理负载 | 本章接口中的形状 | 常用称呼 | 主要复用机会 |
 | --- | --- | --- | --- |
@@ -18,7 +18,7 @@ X[R,K] × W[K,N] -> Y[R,N]
 | 多词元 Prefill | `X[T,K] × W[K,N]` | GEMM | `T` 行输入复用权重分块 |
 | 多请求 Decode | `X[B,K] × W[K,N]` | 小矩阵 GEMM 或批量 GEMV | `B` 个请求共享权重读取与解码 |
 
-GEMV 是 General Matrix-Vector Multiplication，即通用矩阵向量乘法；GEMM 是 General Matrix-Matrix Multiplication，即通用矩阵矩阵乘法。模型公式也常用列向量写成 `y = W_col x`，其中 `W_col` 的形状是 `[N,K]`。本章把输入组织为行向量，并把右操作数保存为 `W_row = W_col^T`，因此接口写成 `Y = X W_row`。判断执行形态时以接口中的 `R` 为准，避免把数学记号与内存方向混为一谈。
+模型公式也常用列向量写成 `y = W_col x`，其中 `W_col` 的形状是 `[N,K]`。本章把输入组织为行向量，并把右操作数保存为 `W_row = W_col^T`，因此接口写成 `Y = X W_row`。这只是数学记号与内存方向的转换，输入行数仍由 `R` 表示。
 
 ## 复杂度相同，执行成本仍会变化
 
@@ -33,7 +33,3 @@ GEMV 是 General Matrix-Vector Multiplication，即通用矩阵向量乘法；GE
 | 启动成本 | 小矩阵计算是否被函数或计算核启动主导 |
 
 CPU 三重循环、分块 GEMM 和 cuBLAS 的渐进复杂度相同，实际耗时取决于数据移动和硬件利用率。Chapter05 会实现量化 GEMV，Chapter08 负责形成请求批次，Chapter09 使用固定负载、预热和重复采样比较实现。
-
-## 验证边界
-
-Chapter03 只要求固定数值与跨后端结果一致，不用一次短计时决定实现优劣。完成 CPU 主线后，可以选读 [`03.5`](./05_cublas_implement.md) 观察同一形状怎样进入 cuBLAS，再阅读 [`03.6`](./06_operator_fusion.md) 区分组批、数据打包和算子融合；正式性能实验从 [`Chapter09`](../chapter09_performance/next/intro.md) 开始。

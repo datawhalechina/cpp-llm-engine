@@ -3,6 +3,9 @@
 // 验证入口：chapter05_quantization_test。
 #include "chapter05_quantization/quantized_linear.h"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <vector>
 
 namespace chapter05_quantization {
@@ -10,12 +13,21 @@ namespace chapter05_quantization {
 namespace {
 
 Tensor make_quantized_weight(std::size_t in_features, std::size_t out_features, float scale) {
+    if (in_features == 0 || out_features == 0 ||
+        in_features > std::numeric_limits<std::size_t>::max() / out_features ||
+        !std::isfinite(scale) || scale <= 0.0f) {
+        return {};
+    }
+
     std::vector<std::int8_t> values;
     values.reserve(in_features * out_features);
     for (std::size_t row = 0; row < in_features; ++row) {
         for (std::size_t col = 0; col < out_features; ++col) {
             const float real_value = 0.1f * static_cast<float>((row + 1) * (col + 1));
-            const auto quantized = static_cast<std::int8_t>(real_value / scale);
+            // Divide in double so tiny scales remain finite before saturation.
+            const double rounded = std::round(static_cast<double>(real_value) / scale);
+            const auto quantized = static_cast<std::int8_t>(
+                std::clamp(rounded, -127.0, 127.0));
             values.push_back(quantized);
         }
     }
@@ -30,20 +42,16 @@ QuantizedLinear::QuantizedLinear(std::size_t in_features,
     : in_features_(in_features),
       out_features_(out_features),
       weight_scale_(weight_scale),
-      quantized_weight_(make_quantized_weight(in_features, out_features, weight_scale)),
-      bias_(out_features, 0.0f) {}
+      quantized_weight_(make_quantized_weight(in_features, out_features, weight_scale)) {
+    if (quantized_weight_.ready()) bias_.assign(out_features_, 0.0f);
+}
 
 Tensor QuantizedLinear::forward(const Tensor& input) const {
-    if (!ready() || !input.ready() || input.cols() != in_features_) {
+    if (!ready() || !input.ready() || input.cols() != in_features_ ||
+        input.rows() > std::numeric_limits<std::size_t>::max() / out_features_) {
         return {};
     }
     const Tensor dequantized = dequantize_op_.forward(quantized_weight_);
-    LinearLayer linear(in_features_, out_features_);
-
-    // Use the dequantized weight as the effective path.
-    // The tiny tutorial version keeps the implementation readable and testable.
-    (void)linear;
-
     std::vector<float> values;
     values.reserve(input.rows() * out_features_);
     for (std::size_t row = 0; row < input.rows(); ++row) {

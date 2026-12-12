@@ -16,9 +16,11 @@
 | Q5_1 | 32 | 24 字节内保存 scale、minimum、低 4 bit 和第五位表 | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/q5_1_dequantize.cpp"><code>q5_1_dequantize.cpp</code></a> |
 | Q5_K | 256 | 176 字节内保存总 scale/minimum、八组参数、低 4 bit 和第五位表 | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/q5k_linear.cpp"><code>q5k_linear.cpp</code></a> |
 | Q2_K | 256 | 84 字节内保存 2-bit quant、16 组 scale/minimum 和两个全局缩放参数 | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/q2k_dequantize.cpp"><code>q2k_dequantize.cpp</code></a> |
-| IQ4_NL | 32 | 18 字节内保存 half scale 与 16 个 4-bit 索引，索引查非均匀码表 | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/iq4nl_dequantize.cpp"><code>iq4nl_dequantize.cpp</code></a> |
+| IQ4_NL | 32 | 2 字节 half scale 与 16 字节打包数据；每字节保存两个 4-bit 索引，共 32 个 | <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/src/iq4nl_dequantize.cpp"><code>iq4nl_dequantize.cpp</code></a> |
 
 下图用 Q8_0、Q4_K 和 Q6_K 展示三类典型 block 字段。量化码必须与同一 block 内的 scale、minimum 或高位数据一起解释，不能把 payload 当作普通整数数组逐元素读取。
+
+![Q8_0、Q4_K 与 Q6_K block 布局](../assets/diagrams/chapter05-quantized-block-layout.svg)
 
 各格式可以先用概念公式区分；实际代码还要负责 half 转换、bit unpack、分组索引和边界检查：
 
@@ -36,8 +38,6 @@ IQ4_NL: weight = block_scale * nonlinear_codebook[q4_index]
 ```
 
 Q8_0 的 8-bit 值可直接解释为有符号整数。Q4_K 需要组合 4-bit 量化码、分组缩放和最小值；Q6_K 则把低 4 bit 与高 2 bit 合成有符号 6-bit 值，再应用分组与分块缩放。各格式的参考实现都输出浮点 `weight`，因此可以被同一线性层测试比较；不同字节布局仍使用各自的解包代码。
-
-![Q8_0、Q4_K 与 Q6_K block 布局](../assets/diagrams/chapter05-quantized-block-layout.svg)
 
 Q2_K 与 IQ4_NL 分别代表“更低位宽的分组线性量化”和“用非均匀码表表示 4-bit 索引”。下图把两者的解码动作并列，帮助阅读 DeepSeek-V2-Lite 的专家 Gate/Up 与 Down 权重。
 
@@ -83,11 +83,3 @@ INT8 教学路径由 <a href="https://github.com/datawhalechina/cpp-llm-engine/b
 | fused Linear | packed blocks、激活向量 | 直接累加输出 | 避免完整反量化中间量 |
 
 量化格式、形状或载荷长度不匹配时，接口返回明确错误，防止按其他数据类型读取。生产框架怎样组织格式与计算内核的对应关系，集中在 [`05.7 量化实现与框架对照`](./07_tensorrt_gemma_vllm_comparison.md)。
-
-## 验证与衔接
-
-```bash
-bash code/chapter05_quantization/scripts/run.sh
-```
-
-测试用固定 INT8 样本检查 `q * scale`，并用九种 GGUF 格式的固定 payload 比较 block reference 与预期值。通过标准包括输出元素数正确、误差落在容差内、非法 shape/payload 被拒绝。下一节 [`05.5 量化线性层`](./05_linear_with_quant.md) 将同一解码规则放进矩阵向量乘加。

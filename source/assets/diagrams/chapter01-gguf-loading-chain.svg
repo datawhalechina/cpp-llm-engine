@@ -1,55 +1,59 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 460" role="img" aria-labelledby="title desc">
-  <title id="title">Chapter 01 GGUF 四层加载链</title>
-  <desc id="desc">GGUF 读取器、元数据适配器、张量加载器和模型构建器依次把文件字节转换成模型配置、张量映射、LoadedModel 与 DecoderInput。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 650" role="img" aria-labelledby="title desc">
+  <title id="title">GGUF 配置与权重分支在模型构建器汇合</title>
+  <desc id="desc">GGUF 读取器分别提供键值和张量索引。模型与分词器元数据经过适配，权重按索引加载，两条路径在 Llama 或 Qwen3 稠密模型构建器汇合。</desc>
   <defs>
-    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#64748b"/></marker>
+    <marker markerUnits="userSpaceOnUse" id="arrow" markerWidth="9" markerHeight="9" refX="9" refY="4.5" orient="auto"><path d="M0 0L9 4.5L0 9Z" fill="#64748b"/></marker>
     <style>
       .title { font-family: sans-serif; font-size: 25px; font-weight: 700; fill: #172033; }
       .stage { font-family: sans-serif; font-size: 17px; font-weight: 700; }
       .label { font-family: sans-serif; font-size: 13px; font-weight: 700; fill: #334155; }
-      .text { font-family: sans-serif; font-size: 12px; fill: #52606d; }
+      .text { font-family: sans-serif; font-size: 13px; fill: #52606d; }
       .arrow { stroke: #64748b; stroke-width: 2.5; fill: none; marker-end: url(#arrow); }
     </style>
   </defs>
-  <rect width="1200" height="460" rx="22" fill="#f8fafc"/>
-  <text x="42" y="48" class="title">Chapter 01：GGUF 文件怎样变成可执行模型材料</text>
-  <text x="42" y="76" class="text">每一步只转换一种信息，并在进入下一步前检查结构、名称、形状和词表约束</text>
+  <rect width="1200" height="650" rx="22" fill="#f8fafc"/>
+  <text x="42" y="48" class="title">Chapter 01：GGUF 配置与权重怎样汇合成模型对象</text>
+  <text x="42" y="76" class="text">读取器提供键值与张量索引；两条路径分别转换，在 Llama / Qwen3 模型构建器汇合</text>
+
+  <path d="M288 250H342V210H396" class="arrow"/>
+  <path d="M288 386H342V440H396" class="arrow"/>
+  <path d="M750 210H812V250H876" class="arrow"/>
+  <path d="M750 440H812V386H876" class="arrow"/>
 
   <g>
-    <rect x="42" y="112" width="246" height="238" rx="16" fill="#e0edff" stroke="#93c5fd"/>
-    <text x="165" y="147" text-anchor="middle" class="stage" fill="#1d4ed8">1 · GGUF 读取器</text>
-    <text x="64" y="184" class="label">输入</text><text x="108" y="184" class="text">文件字节</text>
-    <text x="64" y="218" class="label">输出</text><text x="108" y="218" class="text">文件头 · KV · 张量索引</text>
-    <text x="64" y="252" class="label">检查</text><text x="108" y="252" class="text">魔数 · 版本 · 对齐</text>
-    <rect x="64" y="288" width="202" height="38" rx="9" fill="#fff"/>
-    <text x="165" y="312" text-anchor="middle" class="text">定位元数据与数据区</text>
+    <rect x="42" y="178" width="246" height="270" rx="16" fill="#e0edff" stroke="#93c5fd"/>
+    <text x="165" y="211" text-anchor="middle" class="stage" fill="#1d4ed8">GGUF 读取器</text>
+    <text x="64" y="252" class="label">输入</text><text x="108" y="252" class="text">文件字节</text>
+    <text x="64" y="286" class="label">输出</text><text x="108" y="286" class="text">键值 · 张量索引</text>
+    <text x="108" y="310" class="text">数据区位置与对齐</text>
+    <text x="64" y="345" class="label">检查</text><text x="108" y="345" class="text">魔数 · 版本 · 文件范围</text>
+    <rect x="64" y="382" width="202" height="42" rx="9" fill="#fff"/>
+    <text x="165" y="408" text-anchor="middle" class="text">同时提供配置与权重索引</text>
 
-    <rect x="330" y="112" width="246" height="238" rx="16" fill="#dcfce7" stroke="#86efac"/>
-    <text x="453" y="147" text-anchor="middle" class="stage" fill="#15803d">2 · 元数据适配器</text>
-    <text x="352" y="184" class="label">输入</text><text x="396" y="184" class="text">GGUF 键值</text>
-    <text x="352" y="218" class="label">输出</text><text x="396" y="218" class="text">ModelMetadata · ModelConfig</text>
-    <text x="352" y="252" class="label">检查</text><text x="396" y="252" class="text">架构 · 层数 · 维度 · 词元</text>
-    <rect x="352" y="288" width="202" height="38" rx="9" fill="#fff"/>
-    <text x="453" y="312" text-anchor="middle" class="text">归一化外部配置字段</text>
+    <rect x="396" y="112" width="354" height="196" rx="16" fill="#dcfce7" stroke="#86efac"/>
+    <text x="573" y="145" text-anchor="middle" class="stage" fill="#15803d">元数据适配器</text>
+    <text x="420" y="180" class="label">输入</text><text x="464" y="180" class="text">GGUF 键值</text>
+    <text x="420" y="210" class="label">输出</text><text x="464" y="210" class="text">ModelMetadata</text>
+    <text x="464" y="235" class="text">TokenizerMetadata（独立适配器）</text>
+    <text x="420" y="278" class="label">检查</text><text x="464" y="278" class="text">架构 · 层数 · 维度 · 词表与词元</text>
 
-    <rect x="618" y="112" width="246" height="238" rx="16" fill="#fef3c7" stroke="#fcd34d"/>
-    <text x="741" y="147" text-anchor="middle" class="stage" fill="#a16207">3 · 张量加载器</text>
-    <text x="640" y="184" class="label">输入</text><text x="684" y="184" class="text">张量索引 · 数据区</text>
-    <text x="640" y="218" class="label">输出</text><text x="684" y="218" class="text">张量映射 · 权重数据</text>
-    <text x="640" y="252" class="label">检查</text><text x="684" y="252" class="text">名称 · 形状 · 类型 · 偏移</text>
-    <rect x="640" y="288" width="202" height="38" rx="9" fill="#fff"/>
-    <text x="741" y="312" text-anchor="middle" class="text">保留量化权重原始字节</text>
+    <rect x="396" y="342" width="354" height="196" rx="16" fill="#fef3c7" stroke="#fcd34d"/>
+    <text x="573" y="375" text-anchor="middle" class="stage" fill="#a16207">张量加载器</text>
+    <text x="420" y="410" class="label">输入</text><text x="464" y="410" class="text">张量索引 · 文件数据区</text>
+    <text x="420" y="443" class="label">输出</text><text x="464" y="443" class="text">张量映射 · 权重数据</text>
+    <text x="420" y="476" class="label">检查</text><text x="464" y="476" class="text">类型 · 偏移 · 字节范围</text>
+    <text x="573" y="514" text-anchor="middle" class="text">保留量化权重原始字节</text>
 
-    <rect x="906" y="112" width="252" height="238" rx="16" fill="#fce7f3" stroke="#f9a8d4"/>
-    <text x="1032" y="147" text-anchor="middle" class="stage" fill="#be185d">4 · 模型构建器</text>
-    <text x="928" y="184" class="label">输入</text><text x="972" y="184" class="text">配置 · 张量映射 · 分词器</text>
-    <text x="928" y="218" class="label">输出</text><text x="972" y="218" class="text">LoadedModel · DecoderInput</text>
-    <text x="928" y="252" class="label">检查</text><text x="972" y="252" class="text">词表 · 结构约束 · 权重映射</text>
-    <rect x="928" y="288" width="208" height="38" rx="9" fill="#fff"/>
-    <text x="1032" y="312" text-anchor="middle" class="text">交付稳定模型对象</text>
+    <rect x="876" y="178" width="282" height="270" rx="16" fill="#fce7f3" stroke="#f9a8d4"/>
+    <text x="1017" y="211" text-anchor="middle" class="stage" fill="#be185d">稠密模型构建器</text>
+    <text x="900" y="252" class="label">输入</text><text x="944" y="252" class="text">模型与分词器元数据</text>
+    <text x="944" y="276" class="text">张量映射</text>
+    <text x="900" y="314" class="label">输出</text><text x="944" y="314" class="text">LoadedModel · DecoderInput</text>
+    <text x="900" y="349" class="label">检查</text><text x="944" y="349" class="text">词表 · 必需权重 · 形状</text>
+    <rect x="900" y="382" width="234" height="42" rx="9" fill="#fff"/>
+    <text x="1017" y="408" text-anchor="middle" class="text">提取 ModelConfig 并装配模型</text>
   </g>
 
-  <path d="M288 231H330M576 231H618M864 231H906" class="arrow"/>
-  <rect x="42" y="382" width="1116" height="44" rx="11" fill="#173f3c"/>
-  <text x="600" y="410" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="700" fill="#fff">后续解码器读取 ModelConfig、张量映射和 DecoderInput，不再读取 GGUF 键或文件偏移</text>
+  <rect x="42" y="578" width="1116" height="44" rx="11" fill="#173f3c"/>
+  <text x="600" y="606" text-anchor="middle" font-family="sans-serif" font-size="14" font-weight="700" fill="#fff">LoadedModel 持有权重数据，DecoderInput 保存名称映射，供解码器执行</text>
 </svg>

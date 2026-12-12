@@ -2,6 +2,8 @@
 
 根 `scripts/` 按用途保存跨章节工具。单章构建与实验继续放在 `code/<module>/scripts/`，避免根目录成为所有命令的集合。
 
+Foundation 全部23题使用 `bash exercises/foundation/solve.sh <题号>` 自动准备并检查答案；`workflows/check_foundation_answer.sh` 支持指定单文件答案或 FQ04/FQ17 工程目录。
+
 个人使用的一次性扫描、临时迁移脚本和审核笔记放在 `scripts/local/`。该目录由 `.gitignore` 忽略，不进入脚本清单、CI 或发布验收。脚本只有在规则客观、输入输出稳定且需要团队共同执行时，才迁入下面的共享分级。
 
 | 目录 | 内容 |
@@ -34,7 +36,7 @@ L0–L3 描述验证范围和成本，不表示实现质量高低。调用方优
 | `checks/check_docs_links.mjs` | L0 | 构建文档并检查本地与仓库链接 | Node.js、npm |
 | `checks/check_docs_structure.mjs` | L0 | 检查章节、侧栏和代码 README 结构 | Node.js |
 | `checks/check_foundation_metadata.sh` | L0 | 检查 Foundation 题目元数据 | Bash |
-| `checks/check_foundation_starters.sh` | L0 | 检查 Foundation starter 边界 | Bash、CMake、C++17 |
+| `checks/check_foundation_starters.sh` | L0 | 验证23题独立验收、错误样例、TODO补全和答案保护 | Bash、CMake、C++17、GNU timeout |
 | `checks/check_line_endings.mjs` | L0 | 检查 Shell 脚本换行符 | Node.js |
 | `checks/check_model_capabilities.mjs` | L0 | 检查模型能力矩阵与测试证据 | Node.js |
 | `checks/check_multimodal_target_boundaries.mjs` | L0 | 检查多模态 CMake target 边界 | Node.js |
@@ -42,7 +44,7 @@ L0–L3 描述验证范围和成本，不表示实现质量高低。调用方优
 | `checks/check_script_catalog.mjs` | L0 | 检查本清单覆盖所有共享脚本 | Node.js |
 | `checks/check_test_assets.mjs` | L0 | 检查测试资产登记 | Node.js |
 | `checks/check_test_contracts.mjs` | L0 | 检查测试 owner、状态和迁移债务 | Node.js |
-| `workflows/check_foundation_answer.sh` | L1 | 编译并运行单题答案 | Bash、C++17 |
+| `workflows/check_foundation_answer.sh` | L1 | 单题独立验收，工程题额外检查目标、链接与测试注册 | Bash、CMake、C++17、GNU timeout |
 | `workflows/run_cpu_service_learning.sh` | L1 | 编排 CPU 服务学习路径 | Bash、CMake、C++17 |
 | `workflows/run_generation_runtime_learning.sh` | L1 | 编排生成运行时学习路径 | Bash、CMake、C++17 |
 | `workflows/run_real_decoder_learning.sh` | L1 | 编排真实 Decoder 学习路径 | Bash、CMake、可选 GGUF |

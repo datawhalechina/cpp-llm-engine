@@ -25,14 +25,6 @@ Chapter05 的教学对象保存数据类型与反量化参数；跨章执行则�
 
 ## 构造、读取与失败条件
 
-`Tensor::from_float()` 和 `Tensor::from_int8()` 检查 `rows * cols` 是否与输入元素数一致。空对象保持 `ready()==false`；错误形状、越界索引和无效缩放因子返回明确错误，防止按另一种数据类型读取。
+`Tensor::from_float()` 和 `Tensor::from_int8()` 先检查行列非零、元素数无溢出且与输入长度一致；INT8 还要求缩放因子是有限正数。构造失败返回 `ready()==false` 的对象。读取时，越界索引或对 Float32 调用 `at_int8()` 会抛出 `std::out_of_range`；INT8 的 `at()` 则按缩放因子返回浮点值。
 
 数据类型描述元素怎样存储，量化格式还要描述一组元素怎样共享缩放参数。Q4_K/Q6_K 的打包载荷具有独立分块布局，由 `QuantizedMatrixView` 和对应解码器表达。
-
-## 验证与衔接
-
-```bash
-bash code/chapter05_quantization/scripts/run.sh
-```
-
-确认 Float32 旧路径仍通过、INT8 原始值和反量化值符合预期，并且非法输入返回明确失败。下一篇 [`05.3 接收量化权重`](./03_load_quantized_weights.md) 将区分 Chapter01 的文件解析结果与 Chapter05 的计算输入。

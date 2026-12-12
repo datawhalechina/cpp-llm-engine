@@ -21,6 +21,25 @@ bool close(float lhs, float rhs, float tolerance = 2.0e-5F) {
 int main() {
     cpp_llm_engine::testing::TestSuite suite("chapter04_online_softmax");
 
+    suite.run("first visible block initializes state before merging", [&] {
+        const float query[] = {1.0F};
+        const float key[] = {0.0F, std::log(2.0F), 1000.0F};
+        const float value[] = {2.0F, 5.0F, -100.0F};
+        for (const std::size_t tile_size : {1U, 2U, 8U}) {
+            float output = -7.0F;
+            cpp_llm_engine::core::AttentionRequest request{
+                query, key, value, &output, 1, 3, 1, 1, 0, true, 1.0F};
+            CPP_LLM_REQUIRE(suite,
+                chapter04_attention::cpu_online_attention_kernel(request, tile_size).is_ok());
+            CPP_LLM_CHECK(suite, close(output, 2.0F));
+
+            request.query_position_offset = 1;
+            CPP_LLM_REQUIRE(suite,
+                chapter04_attention::cpu_online_attention_kernel(request, tile_size).is_ok());
+            CPP_LLM_CHECK(suite, close(output, 4.0F));
+        }
+    });
+
     suite.run("online tiles match the three-pass causal golden", [&] {
         constexpr std::size_t query_tokens = 3;
         constexpr std::size_t key_tokens = 5;

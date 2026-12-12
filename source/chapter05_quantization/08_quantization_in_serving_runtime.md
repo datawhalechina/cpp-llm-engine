@@ -1,20 +1,20 @@
 # 05.8 量化在生成运行时中的位置
 
-前面几个小节已经把 INT8 权重、反量化和精度验证连起来。本节继续追踪量化选择怎样进入真实解码器，以及生成运行时怎样通过统一执行接口使用不同权重格式。
+量化格式已经确定权重字节怎样解码，线性层负责执行乘加。本节追踪这条计算路径怎样进入真实解码器，再把候选分数交还生成运行时。
 
 ## 权重量化进入运行时的路径
 
-| 层次 | 量化带来的变化 | 读源码时看什么 |
+| 层次 | 本教程中的处理 | 对应对象或位置 |
 | --- | --- | --- |
-| 权重加载 | 文件里不再只有 FP16 权重，还会有 scale、group size 或量化类型 | loader 如何识别 dtype 和 metadata |
-| 模型配置 | 不同层可能使用不同量化策略 | config 如何把量化方案传给 model runner |
-| kernel 选择 | INT8 / INT4 / FP8 可能走不同计算 kernel | Linear 或 attention backend 如何分派实现 |
-| KV cache | 有些系统会继续量化 KV cache，以降低长上下文显存压力 | cache dtype、block 大小和精度影响 |
-| benchmark | 显存下降不等于吞吐一定提升 | latency、throughput、精度和显存要一起看 |
+| 权重加载 | 按 GGUF 张量类型读取打包权重及块内参数 | Chapter01 张量加载器 |
+| CPU 实现选择 | 按权重格式选择已注册的标量或 AVX2 计算 | `QuantizedLinearPolicy` |
+| CUDA 实现选择 | 单词元或小批量融合 GEMV；完整反量化加 cuBLAS 保留为基线 | `CudaExecutionContext` |
+| 请求状态 | 权重共享只读，位置和历史 K/V 按请求管理 | 模型对象与请求执行上下文 |
+| 性能比较 | 固定输入，比较延迟、吞吐与内存占用 | Chapter09 性能实验 |
 
-权重量化主要改变模型参数的存储和线性层计算路径。加载器提供压缩载荷，解码器提交激活和输出空间，`QuantizedLinearPolicy` 在已注册的标量与 AVX2 CPU 后端之间选择实现。CUDA 由独立的 `CudaExecutionContext` 分派单词元融合 GEMV 或批量反量化加 cuBLAS，与 CPU 策略各自管理执行实现。K/V Cache 量化发生在请求运行过程中，连接注意力后端、缓存布局和解码精度；本章可运行代码聚焦权重量化。
+图中以 INT8 说明仅权重量化的两种执行方式：先反量化再计算，或在乘加过程中解码。真实 GGUF 的块参数各不相同，但都需要把权重表示连接到线性层计算。
 
-![仅权重量化的数据路径](../assets/diagrams/chapter05-quantization-weight-only.svg)
+![以 INT8 教学格式说明权重量化的加载与计算路径](../assets/diagrams/chapter05-quantization-weight-only.svg)
 
 ## 激活量化改变哪条数据流
 
@@ -33,7 +33,7 @@ Chapter05 的可运行路径采用仅权重量化，输入激活和累加结果�
 
 ## 从 Runtime 进入量化 Decoder
 
-Chapter06 的运行时调用 `RequestModelExecutor::prefill()` 和 `decode()`。真实模型适配器为每个请求创建独立 `RealLlamaCpuContext`，上下文保存位置和分层 K/V；22 层解码器执行线性层时，由 Chapter05 的策略选择具体后端。请求、采样器和停止条件继续使用相同的模型执行接口。
+Chapter06 的运行时调用 `RequestModelExecutor::prefill()` 和 `decode()`。以 TinyLlama CPU 路径为例，真实模型适配器为每个请求创建独立 `RealLlamaCpuContext`，保存位置和分层 K/V；22 层解码器执行线性层时，由 Chapter05 的 CPU 策略选择标量或 AVX2 实现。CUDA 使用对应的设备上下文选择计算核。两条路径共用请求、采样器和停止条件。
 
 返回时，解码器产生候选分数，执行器把候选分数交还运行时，采样器选择下一个词元。图中的三种计算后端是可替换分支，一次线性计算只选择其中一种；CUDA 路径根据单词元或批量输入形状选择量化实现。
 
@@ -41,19 +41,8 @@ Chapter06 的运行时调用 `RequestModelExecutor::prefill()` 和 `decode()`。
 
 ## KV Cache 与端到端收益
 
-量化首先降低存储和带宽成本，速度收益由真实 kernel 和硬件路径决定：
+评估量化收益时，分别观察权重存储、临时数组读写和乘加成本。完整反量化路径保留压缩权重，但计算前需要浮点副本；融合反量化与点积还会减少这份副本的写入和读取；直接消费低精度输入的专用矩阵内核则可能进一步降低计算开销。
 
-- 先反量化成 FP16 再计算的路径主要节省加载和存储。
-- 专用 INT8 / INT4 kernel 才能进一步减少计算成本。
-- KV cache、调度或采样占主导时，端到端优化应转向对应阶段。
+量化链路先用 reference 和真实 Decoder 证明数值正确。固定负载、延迟、吞吐、热点归因和真实服务内存口径随后进入 Chapter09 的性能证据链。K/V Cache 量化的布局与生命周期继续在 [`07.6 前缀复用与生产扩展`](../chapter07_kv_cache/06_production_extensions.md) 说明。
 
-量化链路先用 reference 和真实 Decoder 证明数值正确。固定负载、延迟、吞吐、热点归因和真实服务内存口径随后进入 Chapter09 的性能证据链。K/V Cache 量化的布局与生命周期继续在 [`07.6 前缀复用与生产扩展`](../chapter07_kv_cache/next/06_production_extensions.md) 说明。
-
-## 验证与衔接
-
-先运行 Chapter05 默认测试确认格式、线性层策略和计算后端数值，再运行真实解码器入口验证 22 层生成和双请求隔离。生产框架中的对象映射见 [`05.7 量化实现与框架对照`](./07_tensorrt_gemma_vllm_comparison.md)；[`Chapter06 生成运行时`](../chapter06_generation/next/intro.md) 继续使用相同执行器接口组织请求生命周期。
-
-| 验收层级 | 执行入口 | 通过条件 |
-| --- | --- | --- |
-| 量化 backend | `bash code/chapter05_quantization/scripts/run.sh` | reference、scalar、可用的 AVX2 与错误路径通过 |
-| 真实 Decoder | `bash code/chapter05_quantization/scripts/run_real_decoder.sh` | 22 层 Decoder 满足与 llama.cpp 的数值阈值并生成相同 greedy token 序列 |
+格式、线性层和真实解码器的验证入口统一见 [05.6 精度验证](./06_accuracy_validation.md#运行验证)。Chapter06 使用同一执行器接口推进请求，模型内部继续选择对应的量化计算路径。

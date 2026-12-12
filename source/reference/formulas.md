@@ -164,11 +164,11 @@ required: Hq % Hkv == 0
 <a id="f-attn-04"></a>
 ### F-ATTN-04 分块在线 Softmax
 
-每个分块保存最大值 `m_b`、指数和 `l_b` 和未归一化 Value 累加 `o_b`。合并时先切换到共同指数基准，避免直接对大分数取指数。
+每个查询头初始化为 `m=-∞、l=0、o=全零向量`。只处理因果范围内的非空分块；每块保存最大值 `m_b`、指数和 `l_b` 和未归一化 Value 累加 `o_b`。合并时切换到共同指数基准，首块将旧状态系数置零。
 
 ```text
 m_new = max(m, m_b)
-alpha = exp(m - m_new)
+alpha = 0 if l == 0 else exp(m - m_new)
 beta  = exp(m_b - m_new)
 
 l_new = alpha * l + beta * l_b
@@ -176,12 +176,12 @@ o_new = alpha * o + beta * o_b
 output = o / l
 ```
 
-代码对应：Chapter04 CPU 分块在线 Attention 参考路径。验证重点：不同分块大小、极端分数、因果可见范围和三段式参考输出一致。
+代码对应：Chapter04 CPU 分块在线 Attention 参考路径，推导见 [04.6 分块注意力](../chapter04_attention/06_tiled_attention.md)。验证重点：不同分块大小、极端分数、因果可见范围和三段式参考输出一致。
 
 <a id="f-attn-05"></a>
 ### F-ATTN-05 多头潜在注意力与权重吸收
 
-MLA 为每个历史词元保存行向量形式的低秩 latent `c_t` 和位置分支 `k_t^R`。下面沿用 F-LINEAR-01 的行向量与权重转置约定：
+MLA 为每个历史词元保存行向量形式的低秩 latent `c_t` 和位置分支 `k_t^R`。下面沿用 F-LINEAR-01 的行向量与权重转置约定，两种计算顺序使用相同的 `attention_scale`：
 
 ```text
 c_t:   [1, Dc]
@@ -190,19 +190,19 @@ W_V:   [Dv, Dc]
 
 k_t^C = c_t × W_K^T
 v_t   = c_t × W_V^T
-score_t = q^C × (k_t^C)^T + q^R × (k_t^R)^T
+score_t = attention_scale × (q^C × (k_t^C)^T + q^R × (k_t^R)^T)
 ```
 
 矩阵乘法结合律允许把非位置 Key 投影吸收到 Query，把 Value 投影移到历史聚合之后：
 
 ```text
 q_absorbed = q^C × W_K
-score_t = q_absorbed × c_t^T + q^R × (k_t^R)^T
+score_t = attention_scale × (q_absorbed × c_t^T + q^R × (k_t^R)^T)
 c_attended = sum_t softmax(score)_t × c_t
 output = c_attended × W_V^T
 ```
 
-两种顺序保持相同的压缩缓存、位置分支和 Softmax 语义；权重吸收减少对每个历史位置重复执行的投影。代码对应：Chapter04 MLA CPU reference、`CudaMlaCache` 和 absorbed CUDA 路径。验证重点：显式展开与低秩路径一致、连续与分页缓存一致、吸收前后 logits 与词元一致。
+两种顺序保持相同的压缩缓存、位置分支和 Softmax 语义；权重吸收减少对每个历史位置重复执行的投影。代码对应：Chapter04 MLA CPU reference、`CudaMlaCache` 和 absorbed CUDA 路径，推导见 [04.7 MLA 与权重吸收](../chapter04_attention/07_mla_and_weight_absorption.md)。验证重点：显式展开与低秩路径一致、连续与分页缓存一致、吸收前后 logits 与词元一致。
 
 <a id="f-rope-01"></a>
 ### F-ROPE-01 Rotary Position Embedding

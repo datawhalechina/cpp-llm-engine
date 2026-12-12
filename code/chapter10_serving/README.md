@@ -1,6 +1,6 @@
 # Chapter 10 代码：推理服务
 
-本章把 Chapter06 请求状态、Chapter07 KV 资源和 Chapter08 调度器接入同一个服务生命周期，并通过与网络库无关的接口返回同步或流式结果。进入源码前先阅读 [`Chapter10 导读`](../../source/chapter10_serving/next/intro.md)。
+本章把 Chapter06 请求状态、Chapter07 KV 资源和 Chapter08 调度器接入同一个服务生命周期，并通过与网络库无关的接口返回同步或流式结果。进入源码前先阅读 [`Chapter10 导读`](../../source/chapter10_serving/README.md)。
 
 ## 代码架构
 

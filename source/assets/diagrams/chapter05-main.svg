@@ -7,13 +7,13 @@
       <stop offset="0" stop-color="#f8fafc"/>
       <stop offset="1" stop-color="#fff7ed"/>
     </linearGradient>
-    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+    <marker markerUnits="userSpaceOnUse" id="arrow" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto">
       <path d="M0,0 L10,5 L0,10 Z" fill="#52606d"/>
     </marker>
-    <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+    <marker markerUnits="userSpaceOnUse" id="arrow-blue" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto">
       <path d="M0,0 L10,5 L0,10 Z" fill="#28536b"/>
     </marker>
-    <marker id="arrow-orange" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+    <marker markerUnits="userSpaceOnUse" id="arrow-orange" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto">
       <path d="M0,0 L10,5 L0,10 Z" fill="#c45b16"/>
     </marker>
     <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
@@ -59,7 +59,7 @@
   <g text-anchor="middle">
     <rect x="270" y="294" width="170" height="72" rx="14" fill="#e8f1f7" stroke="#79a4ba"/>
     <text x="355" y="322" font-size="14" font-weight="700" fill="#28536b">浮点参考</text>
-    <text x="355" y="347" font-size="12" fill="#52606d">Float32 / reference</text>
+    <text x="355" y="347" font-size="12" fill="#52606d">Float32 / 数值参考</text>
 
     <rect x="488" y="294" width="170" height="72" rx="14" fill="#e8f1f7" stroke="#79a4ba"/>
     <text x="573" y="322" font-size="14" font-weight="700" fill="#28536b">浮点线性层</text>
@@ -75,7 +75,7 @@
 
     <rect x="488" y="386" width="170" height="88" rx="14" fill="#c45b16" filter="url(#shadow)"/>
     <text x="573" y="417" font-size="14" font-weight="700" fill="#ffffff">量化线性层</text>
-    <text x="573" y="442" font-size="12" fill="#fff2e8">reference / fused / CUDA</text>
+    <text x="573" y="442" font-size="12" fill="#fff2e8">参考 / 融合 / CUDA</text>
     <text x="573" y="460" font-size="11" fill="#ffe1cf">外部接口保持一致</text>
 
     <rect x="706" y="394" width="144" height="72" rx="14" fill="#ffffff" stroke="#e8a765"/>

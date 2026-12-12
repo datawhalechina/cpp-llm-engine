@@ -72,8 +72,8 @@
 | 注意力 | Attention | 根据 Q/K 相关性对 V 加权聚合 | Chapter04 | [F-ATTN-02](./formulas.md#f-attn-02) |
 | 多头注意力 | Multi-head Attention, MHA | 将隐藏维度拆成多个 head 分别计算 Attention，再合并回原维度 | [Chapter04 Multi-head Attention](../chapter04_attention/01_multihead_attention.md) | [F-ATTN-02](./formulas.md#f-attn-02) |
 | 分组查询注意力 | Grouped-Query Attention, GQA | 多个 query head 共享较少的 KV head | Chapter04 | [F-ATTN-03](./formulas.md#f-attn-03) |
-| 多头潜在注意力 | Multi-head Latent Attention, MLA | 将历史 K/V 压缩为低秩 latent 与位置 Key，并在注意力计算时展开或吸收投影 | Chapter04 | [F-ATTN-05](./formulas.md#f-attn-05) |
-| 权重吸收 | weight absorption | 利用矩阵乘法结合律，把 MLA 的 Key 投影移到 Query 一侧，并把 Value 投影移到历史聚合之后，减少对每个历史位置的重复投影 | Chapter04 | [F-ATTN-05](./formulas.md#f-attn-05) |
+| 多头潜在注意力 | Multi-head Latent Attention, MLA | 将历史 K/V 压缩为低秩 latent 与位置 Key，并在注意力计算时展开或吸收投影 | [04.7 MLA 与权重吸收](../chapter04_attention/07_mla_and_weight_absorption.md) | [F-ATTN-05](./formulas.md#f-attn-05) |
+| 权重吸收 | weight absorption | 利用矩阵乘法结合律，把 MLA 的 Key 投影移到 Query 一侧，并把 Value 投影移到历史聚合之后，减少对每个历史位置的重复投影 | [04.7 MLA 与权重吸收](../chapter04_attention/07_mla_and_weight_absorption.md) | [F-ATTN-05](./formulas.md#f-attn-05) |
 | 混合专家 | Mixture of Experts, MoE | 由 Router 为每个词元选择少量专家执行 FFN，再按路由权重合并输出 | Chapter04 | [F-FFN-02](./formulas.md#f-ffn-02) |
 | 路由器 | Router | 根据词元隐藏状态计算各专家分数的 MoE 组件 | Chapter04 | [F-FFN-02](./formulas.md#f-ffn-02) |
 | 路由 Top-K | routing Top-K | 按专家分数选出 K 个执行专家；稳定版本在分数相同时优先较小编号 | Chapter04 | [F-FFN-02](./formulas.md#f-ffn-02) |
@@ -92,7 +92,7 @@
 | 解码器块 | Transformer decoder block, layer | Decoder 中重复堆叠的一层计算结构，通常包含 Attention、FFN、归一化和残差；“22 层/24 层”指块数量，不是隐藏维度 | Chapter04 | [F-ATTN-02](./formulas.md#f-attn-02) |
 | 残差连接 | residual connection | 将子层输出与输入相加，形成 Transformer block 的主数据通路 | Chapter04 | - |
 | 候选分数 | logits | 模型对词表中每个候选 token 输出的未归一化分数 | Chapter04-06 | [F-SAMPLE-01](./formulas.md#f-sample-01) |
-| 同历史对照 | teacher-forced comparison | 数值验证时逐步输入相同的参考词元，使两个实现每个比较位置的词元历史一致 | [Chapter04 数值验收](../chapter04_attention/06_real_tinyllama_decoder.md#数值通过但首个词元不同怎样定位) | - |
+| 同历史对照 | teacher-forced comparison | 数值验证时逐步输入相同的参考词元，使两个实现每个比较位置的词元历史一致 | [Chapter04 数值验收](../chapter04_attention/05_real_model_integration.md#数值通过但首个词元不同怎样定位) | - |
 | 前两名分差 | top-1/top-2 margin | 第一名与第二名候选分数之差，用于观察排名对数值扰动的敏感程度 | Chapter04 数值验收 | - |
 | 余弦相似度 | cosine similarity | 用两个向量夹角衡量整体方向的一致性；接近 1 表示分量变化模式相近，但仍需结合绝对误差、Top-K 和贪心词元判断 | Foundation F11、Chapter04、09 | [F-EVAL-01](./formulas.md#f-eval-01) |
 | 最大绝对误差 | maximum absolute error, max error | 所有对应元素绝对差中的最大值，用于定位最坏偏差 | Foundation F11、Chapter03–05 | [F-EVAL-02](./formulas.md#f-eval-02) |
@@ -108,11 +108,11 @@
 | 双词元输入 | two-token input | 序列长度 `T=2` 的最小多词元用例；用于验证位置 1 能读取位置 0 的 K/V，不表示 batch size 为 2 | Chapter04 | [F-ATTN-02](./formulas.md#f-attn-02) |
 | 专家分发与合并 | expert dispatch and combine | 按 Router 的 Top-K 结果把 token 分组给专家执行，再乘路由权重并恢复原 token 顺序 | Chapter04 | `run_real_moe_feed_forward_batch` |
 | 提示输入 | prompt | 用户提供并在生成前完成 prefill 的输入序列 | Chapter00、Chapter06 | - |
-| 请求 | Request | 保存 prompt、生成 token、执行阶段、停止原因和请求级资源的运行时对象 | [Chapter06 Request 生命周期](../chapter06_generation/next/04_request_lifecycle.md) | [F-SCHED-01](./formulas.md#f-sched-01) |
+| 请求 | Request | 保存 prompt、生成 token、执行阶段、停止原因和请求级资源的运行时对象 | [Chapter06 Request 生命周期](../chapter06_generation/04_request_lifecycle.md) | [F-SCHED-01](./formulas.md#f-sched-01) |
 | 上下文窗口 | context window | 模型一次请求最多能够处理的词元范围，描述容量限制，不是一个 C++ 状态对象 | Chapter00、Chapter06 | - |
 | 模型执行上下文 | model execution context, Context | 保存或绑定一个请求的当前位置、分层 K/V 和后端执行状态；不保存所有请求共享的模型权重 | [Chapter04 解码器层](../chapter04_attention/04_decoder_layer.md) | [F-KV-01](./formulas.md#f-kv-01) |
-| 请求模型执行器 | Request Model Executor, Executor | Runtime 调用模型的请求级入口；使用该请求的 Context 执行 prefill/decode 并返回 logits，不表示线程或调度器 | [Chapter06 请求状态与模型调用](../chapter06_generation/next/01_request_contract.md) | - |
-| 执行器工厂 | Executor Factory, Factory | 集中持有共享模型和后端资源，并按统一规则创建请求执行器及其 Context 的长生命周期对象 | [Chapter06 请求状态与模型调用](../chapter06_generation/next/01_request_contract.md) | - |
+| 请求模型执行器 | Request Model Executor, Executor | Runtime 调用模型的请求级入口；使用该请求的 Context 执行 prefill/decode 并返回 logits，不表示线程或调度器 | [Chapter06 请求状态与模型调用](../chapter06_generation/01_request_contract.md) | - |
+| 执行器工厂 | Executor Factory, Factory | 集中持有共享模型和后端资源，并按统一规则创建请求执行器及其 Context 的长生命周期对象 | [Chapter06 请求状态与模型调用](../chapter06_generation/01_request_contract.md) | - |
 | 预填充 | prefill | 批量处理 prompt 并建立初始 KV Cache 的阶段 | Chapter06 | [F-KV-01](./formulas.md#f-kv-01) |
 | 逐词元解码 | decode | 利用已有 KV Cache 每步生成一个新词元的阶段 | Chapter06 | [F-KV-01](./formulas.md#f-kv-01) |
 | 键值缓存 | Key-Value Cache, KV Cache | 保存历史 token 的 Attention key/value tensor | Chapter04、Chapter07 | [F-KV-01](./formulas.md#f-kv-01) |
@@ -121,11 +121,11 @@
 | 词元预算 | token budget | 单个调度步允许处理的词元上限 | Chapter08 | [F-SCHED-01](./formulas.md#f-sched-01) |
 | KV 块池 | KV block pool | 按固定大小 block 分配、复用和回收 KV Cache 容量的资源池 | Chapter07 | [F-SCHED-01](./formulas.md#f-sched-01) |
 | Radix 前缀缓存 | Radix Prefix Cache | 用压缩前缀树索引词元序列及其 K/V 块，支持最长前缀匹配和共享块引用 | Chapter07 | [F-KV-01](./formulas.md#f-kv-01) |
-| K/V 块内槽位 | KV block slot | 一个物理 K/V 块中保存某个逻辑 token 的位置偏移；由 `token_index % block_size` 得到 | [Chapter07 块表映射](../chapter07_kv_cache/next/02_block_mapping.md) | [F-KV-01](./formulas.md#f-kv-01) |
+| K/V 块内槽位 | KV block slot | 一个物理 K/V 块中保存某个逻辑 token 的位置偏移；由 `token_index % block_size` 得到 | [Chapter07 块表映射](../chapter07_kv_cache/02_block_mapping.md) | [F-KV-01](./formulas.md#f-kv-01) |
 | 分页注意力 | PagedAttention | 通过逻辑 block 到物理 block 的映射读取非连续 KV Cache 的注意力方法 | Chapter07 | [F-KV-01](./formulas.md#f-kv-01) |
 | 采样器 | Sampler | 根据 logits 选择下一 token 的组件 | Chapter06 | [F-SAMPLE-01](./formulas.md#f-sample-01) |
 | 贪心采样 | Greedy Sampling | 每步选择最大 logit 对应 token | Chapter06 | [F-SAMPLE-01](./formulas.md#f-sample-01) |
-| 生成运行时 | Generation Runtime, `Runtime` | 在程序运行期间把单次模型调用组织成单请求生成过程：检查状态，调用执行器与采样器，提交词元、回调和终态；缓存布局、多请求选择和网络协议分别由后续组件负责 | [Chapter06 预填充与逐词元解码](../chapter06_generation/next/02_prefill_decode.md) | - |
+| 生成运行时 | Generation Runtime, `Runtime` | 在程序运行期间把单次模型调用组织成单请求生成过程：检查状态，调用执行器与采样器，提交词元、回调和终态；缓存布局、多请求选择和网络协议分别由后续组件负责 | [Chapter06 预填充与逐词元解码](../chapter06_generation/02_prefill_decode.md) | - |
 | 请求调度槽位 | request scheduling slot | 一个调度步中可接纳一个活跃请求的执行名额，不表示 K/V 物理地址 | Chapter08 | [F-SCHED-01](./formulas.md#f-sched-01) |
 | 调度器 | Scheduler | 根据请求槽位、token 和内存预算选择本 step 请求 | Chapter08 | - |
 | 流式输出 | streaming | token 生成后立即向调用方持续返回事件 | Chapter06、Chapter10 | [F-PERF-01](./formulas.md#f-perf-01) |
@@ -143,7 +143,7 @@
 | 混合量化 | mixed quantization | 根据不同 Tensor 的精度敏感性和执行支持选择不同位宽或格式 | [Chapter05 Quantization Basics](../chapter05_quantization/01_quantization_basics.md) | [F-QUANT-02](./formulas.md#f-quant-02) |
 | K-quant | ggml K-quant | 使用 super-block、分组 scale 和 packed quant 的 ggml 格式族；名称与 K/V Cache 无关 | [Chapter05 Dequantization](../chapter05_quantization/04_dequantize_op.md) | [F-QUANT-01](./formulas.md#f-quant-01) |
 | 激活量化 | activation quantization | 对 Prefill/Decode 产生的中间 Tensor 进行静态或动态低精度表示 | [Chapter05 Runtime Quantization](../chapter05_quantization/08_quantization_in_serving_runtime.md) | [F-QUANT-03](./formulas.md#f-quant-03) |
-| K/V Cache 量化 | KV cache quantization | 用低精度 payload 和 scale metadata 保存请求级 key/value 历史 | [Chapter07 Production Extensions](../chapter07_kv_cache/next/06_production_extensions.md) | [F-QUANT-04](./formulas.md#f-quant-04) |
+| K/V Cache 量化 | KV cache quantization | 用低精度 payload 和 scale metadata 保存请求级 key/value 历史 | [Chapter07 Production Extensions](../chapter07_kv_cache/06_production_extensions.md) | [F-QUANT-04](./formulas.md#f-quant-04) |
 | 融合内核 | fused kernel | 在一次 kernel 或紧密循环中完成原本分离的多个阶段 | Chapter05、GPU 路线 | [F-QUANT-02](./formulas.md#f-quant-02) |
 | 性能基准 | benchmark | 在固定负载和环境下测量延迟、吞吐与资源使用 | Foundation F13、Chapter09 | [F-PERF-02](./formulas.md#f-perf-02) |
 | 性能剖析 | profiling | 将性能结果归因到阶段、算子、带宽或同步 | Chapter09 | [F-PERF-02](./formulas.md#f-perf-02) |

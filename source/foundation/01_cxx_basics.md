@@ -1,16 +1,12 @@
 # F01 C++ 基础
 
-本节集中讲主线反复使用的对象语义：所有权、生命周期、移动、智能指针和模板。读完后应能说明 `Tensor`、`Workspace` 和 `Request` 的资源关系，并区分普通类、类模板和成员函数模板。
+所有权、生命周期和移动决定 `Tensor`、工作区与请求如何管理资源；智能指针和模板把这些约定表达为具体类型。
 
 ## 所有权、生命周期与容器
 
 ![对象、所有权与模板的局部关系](../assets/diagrams/foundation-ownership-templates.svg)
 
-| 读完后 | 在主线中的用途 |
-| --- | --- |
-| 能区分拥有资源和借用资源 | `Tensor` storage、workspace 和 view |
-| 能解释构造、析构、移动的结果 | 避免 buffer 重复释放和隐式复制 |
-| 能按访问方式选择容器 | 参数表、连续数据和请求队列 |
+所有权决定谁负责释放资源，生命周期决定对象何时可用。资源获取即初始化（RAII）把资源与对象绑定：构造时取得资源，析构时释放。借用者只访问数据，数据的所有者必须在借用期间保持存活。
 
 ## 阅读常见写法
 
@@ -33,11 +29,11 @@
 
 | 语义 | 默认做法 | 推理引擎中的例子 |
 | --- | --- | --- |
-| 单一所有权 | RAII、`std::unique_ptr` | buffer、workspace |
-| 借用数据 | 引用、指针或 view，不释放底层 storage | Tensor slice |
-| 大对象转移 | 删除复制，支持移动 | 返回 Tensor、交接 request |
-| 连续数值数据 | `std::vector` 或专用 buffer | Tensor payload |
-| 名称到对象 | `std::unordered_map<std::string, T>` | 权重和 metadata 查找 |
+| 单一所有权 | RAII、`std::unique_ptr` | 缓冲区、工作区 |
+| 借用数据 | 引用、指针或视图，不释放底层存储 | 张量切片 |
+| 大对象转移 | 删除复制，支持移动 | 返回张量、交接请求 |
+| 连续数值数据 | `std::vector` 或专用缓冲区 | 张量载荷 |
+| 名称到对象 | `std::unordered_map<std::string, T>` | 权重和元数据查找 |
 
 ## 最小示例
 
@@ -47,7 +43,10 @@ class Buffer {
   explicit Buffer(std::size_t n) : data_(std::make_unique<float[]>(n)), size_(n) {}
   Buffer(const Buffer&) = delete;
   Buffer& operator=(const Buffer&) = delete;
-  Buffer(Buffer&&) noexcept = default;
+  Buffer(Buffer&& other) noexcept
+      : data_(std::move(other.data_)), size_(other.size_) {
+    other.size_ = 0;
+  }
 
  private:
   std::unique_ptr<float[]> data_;
@@ -55,7 +54,7 @@ class Buffer {
 };
 ```
 
-复制被禁止，移动表示所有权转移；析构自动释放。裸指针 view 借用这块数据，使用期间 Buffer 必须仍然存活；共享存储的 Tensor view 则使用下面的 `shared_ptr` 延长存储生命周期。
+复制被禁止，移动转移数组所有权并将源长度清零；析构自动释放。默认移动智能指针会转移指针，但不会清零独立的长度字段，因此示例显式重置 `size_`。裸指针视图借用这块数据，使用期间 `Buffer` 必须仍然存活；共享存储的张量视图则可用 `shared_ptr` 延长存储生命周期。
 
 ## 智能指针怎样表达所有权
 
@@ -63,16 +62,16 @@ class Buffer {
 
 | 写法 | 表达什么 | 本教程中的用途 |
 | --- | --- | --- |
-| `std::unique_ptr<T>` | 一个对象独占所指资源，转移用 `std::move` | 请求 Context、执行器和内部实现对象 |
-| `std::unique_ptr<T[]>` | 独占数组，析构时释放整个数组 | FQ01 的 Buffer、FQ12 的工作区 |
-| `std::shared_ptr<T>` | 多个所有者共享资源，最后一个所有者销毁时释放 | Chapter01–02 的 Tensor storage 与共享视图 |
-| `T*`、`T&` | 借用对象，不负责释放 | 给算子传入已有 Context 或张量 |
+| `std::unique_ptr<T>` | 一个对象独占所指资源，转移用 `std::move` | 请求上下文、执行器和内部实现对象 |
+| `std::unique_ptr<T[]>` | 独占数组，析构时释放整个数组 | 缓冲区与临时工作区 |
+| `std::shared_ptr<T>` | 多个所有者共享资源，最后一个所有者销毁时释放 | 张量存储与共享视图 |
+| `T*`、`T&` | 接口中常用于借用对象，不负责释放 | 给算子传入已有上下文或张量 |
 
-FQ08 的根张量和切片各持有同一块 storage 的 `shared_ptr`。销毁根张量后，切片仍可使用这块内存；复制的是共享句柄，而非全部数值。`shared_ptr` 管理生命周期，不自动保护所指数据的并发读写，互斥与同步继续在 [F10](./10_concurrency_basics.md) 学习。
+根张量和切片可以各持有同一块存储的 `shared_ptr`。销毁根张量后，切片仍可使用这块内存；复制的是共享句柄，而非全部数值。引用计数管理生命周期，所指数据的并发读写仍需要[F10 中的互斥与同步](./10_concurrency_basics.md)。
 
-普通对象优先用 `std::make_unique<T>`、`std::make_shared<T>` 创建，独占数组用 `std::make_unique<T[]>`；C++17 共享数组的创建方式见 FQ08。`ptr.get()` 只借出指针；把同一裸指针分别交给两个独立智能指针管理会造成重复释放。存在循环所有权时再学习 `std::weak_ptr`：它观察共享对象，访问前用 `lock()` 临时取得共享所有权。
+普通对象可用 `std::make_unique<T>`、`std::make_shared<T>` 创建，独占数组用 `std::make_unique<T[]>`。C++17 的共享数组可写为 `std::shared_ptr<float[]> data(new float[n]{});`，最后一个所有者销毁时使用 `delete[]` 释放数组。
 
-先做 [FQ01 移动缓冲区](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/problems/fq01_move_buffer/README.md)，再做 [FQ08 Mini Tensor](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/problems/fq08_mini_tensor/README.md)。两题分别验证独占资源转移与共享视图生命周期。
+`ptr.get()` 只借出指针；把同一裸指针分别交给两个独立智能指针管理会造成重复释放。`std::weak_ptr` 观察共享对象而不增加强引用计数，可用于打破循环所有权；访问前用 `lock()` 临时取得共享所有权。
 
 ## 类模板与函数模板
 
@@ -93,7 +92,7 @@ ValueBox<float> weight(1.5F);
 ValueBox<int> token(7);
 ```
 
-`ValueBox` 是类模板，`ValueBox<float>` 是一个具体类型；这是语法示例，主线业务对象不需要全部改成模板。
+`ValueBox` 是类模板，`ValueBox<float>` 是一个具体类型。普通类也可以只把部分成员函数写成模板。
 
 | 代码写法 | 属于哪种机制 | 在仓库中怎样阅读 |
 | --- | --- | --- |
@@ -103,11 +102,7 @@ ValueBox<int> token(7);
 | `template <WeightFormat Format, std::size_t BatchTile>` | 非类型参数模板 | CUDA 量化内核按格式和行分块编译出具体版本 |
 | `Backend` 的虚函数接口 | 运行时多态 | 通过接口调用已经创建的 CPU/CUDA 实现 |
 
-模板在编译时生成具体代码；命令行的 `--language-gemv` 则在运行时选择已经编译好的内核版本。模板与工厂可以共同使用：前者生成实现，后者选择和创建对象。继续学习对象替换与工厂时阅读 [F05](./05_oop_and_design_basics.md)。
-
-## 从语法找到工程代码
-
-统一的[语法与工程知识地图](./knowledge_map.md)按“写法 → 原理 → 练习或验证 → 源码”组织入口。阅读 Tensor 时先看本节的所有权与模板；遇到接口替换进入 F05，遇到并发捕获与同步进入 F10。自定义类模板可在 FQ08 选做层练习，默认验收仍保留 Float32 版本。
+模板在编译时生成具体代码；运行时则可以通过枚举或接口选择已经编译好的实现。[工厂](./05_oop_and_design_basics.md#接口后端与工厂)集中处理对象的选择和创建，与模板解决的问题不同。
 
 ## 编译期检查与运行期选择
 
@@ -126,10 +121,4 @@ ValueBox<int> token(7);
 | `sizeof(T)`、`std::byte` | 表达对象大小和原始字节 | 文件布局与内存布局分别验证 |
 | 移位、掩码、按位或 | 从 packed 量化载荷提取数值 | 固定整数宽度、位数与符号解释 |
 
-Chapter05 在这些操作之上解释具体量化格式；基础页先帮助你区分“转换类型”“读取字节”和“验证布局”三件事。
-
-## 验证与练习
-
-验证时回答三个问题：资源由谁释放？移动后源对象是什么状态？返回大对象是否需要手写 `new/delete`？
-
-对应练习见 [Foundation 正文与练习映射](./exercise_map.md)：`FQ01` 验证所有权，`FQ17` 验证完整最小工程。
+数值转换可能改变范围与精度，指针转换只改变地址的表达方式。解析二进制权重时，还要分别核对字节数、对齐、字段顺序和量化格式。

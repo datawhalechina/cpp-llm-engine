@@ -1,6 +1,6 @@
 # Chapter 08 代码：调度与批处理
 
-本章在 Chapter06 Runtime 和 Chapter07 分页 KV Cache 之上选择下一轮要执行的请求。调度器处理的是请求、词元和缓存容量预算，不负责网络接入，也不实现模型算子。先阅读 [`Chapter08 导读`](../../source/chapter08_scheduling/next/intro.md)，再运行：
+本章在 Chapter06 Runtime 和 Chapter07 分页 KV Cache 之上选择下一轮要执行的请求。调度器处理的是请求、词元和缓存容量预算，不负责网络接入，也不实现模型算子。先阅读 [`Chapter08 导读`](../../source/chapter08_scheduling/README.md)，再运行：
 
 ```bash
 bash code/chapter08_scheduling/scripts/run.sh

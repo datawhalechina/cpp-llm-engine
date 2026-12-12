@@ -1,42 +1,46 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
+trap 'echo "Foundation metadata check failed at line ${LINENO}: ${id:-registry}" >&2' ERR
 root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-problem_root="${root_dir}/exercises/foundation/problems"
-exercise_index="${root_dir}/exercises/foundation/README.md"
-exercise_map="${root_dir}/source/foundation/exercise_map.md"
-expected=23
+foundation="${root_dir}/exercises/foundation"
+index="${foundation}/README.md"
+shopt -s nullglob
+legacy=("${foundation}"/fq*.cpp "${foundation}"/problems/fq*/starter)
+if [[ "${#legacy[@]}" -gt 0 ]]; then
+  printf 'Legacy Foundation paths must be migrated: %s\n' "${legacy[@]}" >&2
+  exit 1
+fi
 count=0
-
-for problem in "${problem_root}"/fq*; do
-  test -d "${problem}"
-  test -f "${problem}/README.md"
-  problem_name="$(basename "${problem}")"
-  if [[ "${problem}" == *"/fq17_minimal_project" ]]; then
-    test -f "${problem}/starter/CMakeLists.txt"
-    test -f "${problem}/starter/app/main.cpp"
-    test -f "${problem}/starter/tests/engine_test.cpp"
-  else
-    test -f "${problem}/starter/main.cpp" || test -f "${problem}/starter/README.md"
-  fi
-  for heading in '## 任务' '## 完成标准' '## 验证' '## 提示' '## 主线映射'; do
-    grep -Fqx "${heading}" "${problem}/README.md"
-  done
-  if [[ "${problem}" == *"/fq04_cmake_ctest" ||
-        "${problem}" == *"/fq17_minimal_project" ]]; then
-    grep -Fq 'ctest --test-dir' "${problem}/README.md"
-  else
-    grep -Fq 'check_foundation_answer.sh' "${problem}/README.md"
-  fi
-  grep -Fq "cp -r exercises/foundation/problems/${problem_name}/starter" \
-    "${problem}/README.md"
-  grep -Fq 'exercises/foundation/run_all.sh' "${problem}/README.md"
-  problem_id="${problem_name:0:4}"
-  problem_id="${problem_id^^}"
-  grep -Fq "[\`${problem_id}\`]" "${exercise_index}"
-  grep -Fq "\`${problem_id}\`" "${exercise_map}"
+while read -r id topic kind mutation; do
+  [[ "${id}" == \#* || -z "${id}" ]] && continue
   count=$((count + 1))
-done
-
-test "${count}" -eq "${expected}"
-echo "Foundation metadata check passed: ${count} problems with standard sections."
+  expected="$(printf 'fq%02d' "${count}")"
+  test "${id}" = "${expected}"
+  name="${id}_${topic}"
+  test -f "${foundation}/tests/${name}_test.cpp"
+  grep -Fq "[\`${id^^}\`]" "${index}"
+  grep -F "[\`${id^^}\`]" "${index}" | grep -Fq 'source/foundation/'
+  if [[ "${kind}" == single ]]; then
+    test -f "${foundation}/problems/${name}.cpp"
+    test -f "${foundation}/solutions/${name}.cpp"
+    test -f "${foundation}/tests/invalid/${mutation}.cpp"
+    grep -Fq "${id^^}" "${foundation}/problems/${name}.cpp"
+    grep -Fq "solve.sh ${id}" "${foundation}/problems/${name}.cpp"
+    grep -Fq 'TODO:' "${foundation}/problems/${name}.cpp"
+    grep -Fq "add_foundation_exercise(${name} solutions/${name}.cpp)" "${foundation}/CMakeLists.txt"
+  elif [[ "${kind}" == project ]]; then
+    for asset in README.md CMakeLists.txt app/main.cpp; do test -f "${foundation}/problems/${name}/${asset}"; done
+    test -f "${foundation}/solutions/${name}/CMakeLists.txt"
+    grep -Fq "solve.sh ${id}" "${foundation}/problems/${name}/README.md"
+    grep -Fq "add_subdirectory(solutions/${name})" "${foundation}/CMakeLists.txt"
+  else
+    echo "Unknown Foundation exercise kind: ${kind}" >&2
+    exit 1
+  fi
+done <"${foundation}/exercises.tsv"
+test "${count}" -eq 23
+assets=("${foundation}"/problems/fq*)
+test "${#assets[@]}" -eq 23
+test -f "${foundation}/extensions/fq10_vector_add.cu"
+test -f "${foundation}/extensions/fq23_memory_pipeline.cu"
+echo "Foundation metadata check passed: 23 independently graded exercises with registered answer commands."

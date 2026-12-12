@@ -4,7 +4,7 @@
 
 ## 内容范围
 
-- [cpu_learning_plan.md](./cpu_learning_plan.md)：六个 CPU 主线任务和学习验收记录模板
+- [cpu_learning_plan.md](./cpu_learning_plan.md)：六阶段 CPU 主线的阅读入口与学习重点
 - [gpu_learning_plan.md](./gpu_learning_plan.md)：六个 GPU 扩展任务，从设备资源推进到真实模型服务
 - [multimodal_learning_plan.md](./multimodal_learning_plan.md)：六个多模态任务及验收入口；原理从[多模态扩展教程](../extensions/multimodal/intro.md)进入
 - [setup_cuda.md](./setup_cuda.md)：CUDA 安装与配置

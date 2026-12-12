@@ -1,6 +1,6 @@
 # Chapter 02：张量视图与共享存储
 
-本目录实现 CPU Float32 的 1–4 维张量。`reshape()`、`slice()` 和 `transpose()` 改变形状、步长或偏移，并继续共享原存储；`contiguous()` 在布局不连续时复制数据。原理和图解见 [Chapter02 导读](../../source/chapter02_tensor_ops/intro.md)。
+本目录实现 CPU Float32 的 1–4 维张量。`reshape()`、`slice()` 和 `transpose()` 改变形状、步长或偏移，并继续共享原存储；`contiguous()` 在布局不连续时复制数据。原理和图解见 [Chapter02 导读](../../source/chapter02_tensor_ops/README.md)。
 
 ## 代码架构
 
@@ -53,4 +53,4 @@ bash code/chapter02_tensor_ops/scripts/run.sh
 
 Chapter03–05 通过核心 `TensorViewRef` 接收本章数据。后续增加设备内存或新数据类型时，可以实现新的拥有对象并继续导出同一种核心引用。
 
-内存复用的学习练习位于 [`FQ23 Memory Pipeline`](../../exercises/foundation/problems/fq23_memory_pipeline/README.md)。它使用独立的最小 Workspace 比较逐行传输与打包传输，不改变本目录的 Tensor 职责。
+内存复用练习 [`FQ23 内存打包流水线`](../../exercises/foundation/problems/fq23_memory_pipeline.cpp) 用 CPU 数组复制模拟逐行传输与打包传输，使用独立工作区，并由题库的独立测试验收。

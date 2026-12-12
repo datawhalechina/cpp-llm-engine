@@ -3,7 +3,7 @@
   <desc id="desc">两种模型共享前置 RMSNorm、QKV 投影和分组查询注意力，Qwen3 额外增加逐头 QK RMSNorm，并使用 NeoX RoPE 的半维配对。</desc>
   <defs>
     <style>text { font-family: "Noto Sans CJK JP", "Droid Sans Fallback", sans-serif; }</style>
-    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#536273"/></marker>
+    <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#536273"/></marker>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f8fafc"/><stop offset="1" stop-color="#f1f8f6"/></linearGradient>
   </defs>
   <rect width="1200" height="590" rx="24" fill="url(#bg)"/>
@@ -13,7 +13,9 @@
   <rect x="440" y="110" width="320" height="58" rx="14" fill="#e8f1f7" stroke="#7aa6bd"/>
   <text x="600" y="136" text-anchor="middle" font-size="15" font-weight="700" fill="#28536b">隐藏状态 → 前置 RMSNorm → Q/K/V 投影</text>
   <text x="600" y="157" text-anchor="middle" font-size="12" fill="#536273">两种模型共享</text>
-  <path d="M600 168V200M600 200H303V224M600 200H897V224" fill="none" stroke="#536273" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M600 168V200" fill="none" stroke="#536273" stroke-width="2"/>
+  <path d="M600 200H303V224" fill="none" stroke="#536273" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M600 200H897V224" fill="none" stroke="#536273" stroke-width="2" marker-end="url(#arrow)"/>
 
   <rect x="54" y="224" width="498" height="292" rx="18" fill="#fff" stroke="#e7a15d" stroke-width="2"/>
   <text x="82" y="259" font-size="20" font-weight="700" fill="#9a4d13">TinyLlama / Llama</text>
@@ -36,7 +38,8 @@
   <text x="897" y="425" text-anchor="middle" font-size="15" font-weight="700" fill="#0f5f59">NeoX RoPE</text>
   <text x="897" y="450" text-anchor="middle" font-size="13" fill="#536273">(0,64) · (1,65) · (2,66) ...</text>
 
-  <path d="M303 469V540M897 469V540" stroke="#536273" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M303 469V544H394" fill="none" stroke="#536273" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M897 469V544H806" fill="none" stroke="#536273" stroke-width="2" marker-end="url(#arrow)"/>
   <rect x="394" y="520" width="412" height="48" rx="13" fill="#e8f1f7" stroke="#7aa6bd"/>
   <text x="600" y="550" text-anchor="middle" font-size="15" font-weight="700" fill="#28536b">因果 GQA → 输出投影 → 残差</text>
 </svg>

@@ -20,6 +20,10 @@ hidden = hidden + ffn(norm2(hidden));
 
 教学实现使用 LayerNorm、普通多头注意力和 ReLU FFN；TinyLlama 使用 RMSNorm、RoPE、GQA 和 SwiGLU。两者共享相同的前置归一化与双残差骨架，具体算子和权重形状不同。
 
+下图将公共骨架与不同模型的组件选择放在一起，标出归一化、注意力、位置编码和前馈网络的变化。
+
+![解码器的双残差骨架、请求上下文与模型组件差异](../assets/diagrams/chapter04-decoder-knowledge-map.svg)
+
 ## 前几章的对象怎样进入解码器
 
 Chapter04 使用前三章输出的对象：
@@ -55,12 +59,11 @@ Chapter04 使用前三章输出的对象：
 
 实现入口是 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/src/decoder_layer.cpp"><code>decoder_layer.cpp</code></a> 和 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/src/decoder_context.cpp"><code>decoder_context.cpp</code></a>，注意力与组合测试分别位于 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/src/attention.cpp"><code>attention.cpp</code></a> 和 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/tests/chapter04_attention_test.cpp"><code>chapter04_attention_test.cpp</code></a>。
 
-## 验证与衔接
+<a id="验证与衔接"></a>
+## 验证
 
 ```bash
 bash code/chapter04_attention/scripts/run.sh
 ```
 
-测试应确认输入输出形状一致、两次残差使用正确输入，并能区分教学层与 TinyLlama 的归一化、注意力和 FFN 规则。状态路径还要确认预填充后缓存长度为 2，解码后增长到 3；两个 Context 互不影响，超出容量时缓存长度和已有输出保持不变。
-
-单层结构成立后，[`接入首层权重`](./05_load_first_layer.md) 使用 Chapter01 的真实权重布局核对并绑定 TinyLlama 第一个解码器块所需的九个权重；数值执行在 Chapter05 接入量化线性层后完成。
+示例输出形状为 `2x4`；测试核对双残差、请求缓存隔离，以及失败时状态和输出保持不变。完整用例见[代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter04_attention/README.md#运行与验证)。

@@ -1,4 +1,12 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { defineConfig } from 'vitepress'
+import {
+  legacyAnchorRedirects,
+  legacyPageRedirects,
+  renderAnchorRedirectScript,
+  renderRedirectPage,
+} from './redirects.mjs'
 import { siteBase } from './site.mjs'
 
 export default defineConfig({
@@ -9,6 +17,18 @@ export default defineConfig({
   cleanUrls: false,
   srcExclude: ['maintenance/**/*.md'],
   lastUpdated: true,
+  transformHead({ pageData }) {
+    const from = pageData.relativePath.replace(/\.md$/, '.html')
+    if (legacyPageRedirects[from] || !legacyAnchorRedirects[from]) return []
+    return [['script', { 'data-legacy-anchor-redirect': from }, renderAnchorRedirectScript(from, siteBase)]]
+  },
+  async buildEnd(siteConfig) {
+    for (const from of Object.keys(legacyPageRedirects)) {
+      const output = join(siteConfig.outDir, from)
+      await mkdir(dirname(output), { recursive: true })
+      await writeFile(output, renderRedirectPage(from, siteBase))
+    }
+  },
   vite: {
     publicDir: '.vitepress/public',
     resolve: {
@@ -33,7 +53,7 @@ export default defineConfig({
     sidebar: createSidebar(),
     nav: [
       { text: '首页', link: '/' },
-      { text: '教程主入口', link: '/chapter00_quickstart/intro' },
+      { text: '教程主入口', link: '/chapter00_quickstart/README' },
       { text: '英文入口', link: '/en/README' },
       { text: '使用说明', link: 'https://github.com/datawhalechina/cpp-llm-engine/blob/main/USAGE.md' },
       { text: 'Foundation 题库', link: '/exercises/foundation/README' },
@@ -72,7 +92,7 @@ function chapterGroup(chapterCode: string, text: string, base: string, pages: Ar
     text,
     collapsed: true,
     items: [
-      { text: numberedText(`${chapterCode}.0`, '本章导读'), link: `${base}/intro` },
+      { text: numberedText(`${chapterCode}.0`, '本章导读'), link: `${base}/README` },
       ...pages.map((page) => {
         const pageNumber = page.file.match(/^(\d+)_/)?.[1]
         return {
@@ -137,33 +157,31 @@ function createSidebar() {
           { text: '多模态六任务学习计划', link: '/guides/multimodal_learning_plan' },
           { text: 'Foundation 题库', link: '/exercises/foundation/README' },
           chapterGroup('00', '第 00 章 起跑线', '/chapter00_quickstart', [
-            { text: '环境准备', file: '01_environment_setup.md' },
-            { text: '克隆并编译 llama.cpp', file: '02_clone_and_build_llamacpp.md' },
-            { text: '下载 TinyLlama', file: '03_download_tinyllama.md' },
-            { text: '第一次推理', file: '04_first_inference.md' },
-            { text: '排查问题', file: '05_troubleshooting.md' },
+            { text: '环境与构建', file: '01_environment_and_build.md' },
+            { text: '模型准备', file: '02_model_preparation.md' },
+            { text: '首次推理与排错', file: '03_first_inference.md' },
           ]),
           {
             text: '基础准备',
             collapsed: true,
             items: [
-              { text: numberedText(1, '导读'), link: '/foundation/intro' },
+              { text: '导读', link: '/foundation/intro' },
               { text: '知识地图与源码索引', link: '/foundation/knowledge_map' },
-              { text: numberedText(1.5, '正文与练习映射'), link: '/foundation/exercise_map' },
-              { text: numberedText(1.6, 'C++ 就绪自测'), link: '/foundation/00_cpp_readiness' },
-              { text: numberedText(2, 'C++ 基础'), link: '/foundation/01_cxx_basics' },
-              { text: numberedText(3, 'CMake 和编译基础'), link: '/foundation/02_cmake_build_basics' },
-              { text: numberedText(4, 'CUDA 和环境基础'), link: '/foundation/03_cuda_environment_basics' },
-              { text: numberedText(5, '调试与测试基础'), link: '/foundation/04_debugging_testing_basics' },
-              { text: numberedText(6, 'OOP 和设计基础'), link: '/foundation/05_oop_and_design_basics' },
-              { text: numberedText(7, '数据结构和算法基础'), link: '/foundation/06_data_structure_algorithm_basics' },
-              { text: numberedText(8, 'CUDA 常用库'), link: '/foundation/07_cuda_common_libraries' },
-              { text: numberedText(9, 'PyTorch 到 C++ 桥接'), link: '/foundation/08_pytorch_to_cpp_bridge' },
-              { text: numberedText(10, '最小 C++ / CUDA 项目'), link: '/foundation/09_minimal_cpp_cuda_project' },
-              { text: numberedText(11, '进程、线程与同步异步'), link: '/foundation/10_concurrency_basics' },
-              { text: numberedText(12, '数值验证与正确性证据'), link: '/foundation/11_numerical_validation' },
-              { text: numberedText(13, 'CUDA 资源与异步执行'), link: '/foundation/12_cuda_resource_lifecycle' },
-              { text: numberedText(14, '性能测量基础'), link: '/foundation/13_performance_measurement' },
+              { text: '题目与作答', link: '/exercises/foundation/README' },
+              { text: 'F00 C++ 就绪自测', link: '/foundation/00_cpp_readiness' },
+              { text: 'F01 C++ 基础', link: '/foundation/01_cxx_basics' },
+              { text: 'F02 CMake 和编译基础', link: '/foundation/02_cmake_build_basics' },
+              { text: 'F03 CUDA 和环境基础', link: '/foundation/03_cuda_environment_basics' },
+              { text: 'F04 调试与测试基础', link: '/foundation/04_debugging_testing_basics' },
+              { text: 'F05 OOP 和设计基础', link: '/foundation/05_oop_and_design_basics' },
+              { text: 'F06 数据结构和算法基础', link: '/foundation/06_data_structure_algorithm_basics' },
+              { text: 'F07 CUDA 常用库', link: '/foundation/07_cuda_common_libraries' },
+              { text: 'F08 PyTorch 到 C++ 桥接', link: '/foundation/08_pytorch_to_cpp_bridge' },
+              { text: 'F09 最小 C++ / CUDA 项目', link: '/foundation/09_minimal_cpp_cuda_project' },
+              { text: 'F10 进程、线程与同步异步', link: '/foundation/10_concurrency_basics' },
+              { text: 'F11 数值验证与正确性证据', link: '/foundation/11_numerical_validation' },
+              { text: 'F12 CUDA 资源与异步执行', link: '/foundation/12_cuda_resource_lifecycle' },
+              { text: 'F13 性能测量基础', link: '/foundation/13_performance_measurement' },
             ],
           },
         ],
@@ -175,7 +193,7 @@ function createSidebar() {
           chapterGroup('01', '第 01 章 模型权重与 Tensor 对象', '/chapter01_tensor_loader', [
             { text: 'Tensor 对象', file: '01_tensor_object.md' },
             { text: '选读：教学权重格式', file: '02_teaching_weight_format.md' },
-            { text: '模型加载与验证', file: '03_model_loader_validation.md' },
+            { text: '教学文件的加载与校验', file: '03_model_loader_validation.md' },
             { text: '输入要求与 Tokenizer', file: '04_input_contract_and_tokenizer.md' },
             { text: '模型元数据与 GGUF', file: '05_model_metadata_and_gguf.md' },
             { text: '进阶：Loader 框架对照', file: '06_framework_loader_comparison.md' },
@@ -202,9 +220,10 @@ function createSidebar() {
             { text: 'LayerNorm 和激活', file: '02_layernorm_and_activation.md' },
             { text: '前馈网络', file: '03_feedforward.md' },
             { text: 'DecoderLayer', file: '04_decoder_layer.md' },
-            { text: '加载第一层权重', file: '05_load_first_layer.md' },
-            { text: '真实 TinyLlama Decoder', file: '06_real_tinyllama_decoder.md' },
-            { text: 'Decoder 成熟框架对照', file: '07_framework_comparison.md' },
+            { text: '真实模型接入', file: '05_real_model_integration.md' },
+            { text: '分块注意力与 FlashAttention', file: '06_tiled_attention.md' },
+            { text: 'MLA 与权重吸收', file: '07_mla_and_weight_absorption.md' },
+            { text: '解码器框架对照', file: '08_framework_comparison.md' },
           ]),
           chapterGroup('05', '第 05 章 量化', '/chapter05_quantization', [
             { text: '量化基础', file: '01_quantization_basics.md' },
@@ -216,15 +235,15 @@ function createSidebar() {
             { text: '量化成熟框架对照', file: '07_tensorrt_gemma_vllm_comparison.md' },
             { text: '量化在生成运行时中的位置', file: '08_quantization_in_serving_runtime.md' },
           ]),
-          chapterGroup('06', '第 06 章 Generation Core', '/chapter06_generation/next', [
+          chapterGroup('06', '第 06 章 生成运行时', '/chapter06_generation', [
             { text: '请求状态与模型调用', file: '01_request_contract.md' },
-            { text: 'Prefill 与 Decode', file: '02_prefill_decode.md' },
+            { text: '预填充与逐词元解码', file: '02_prefill_decode.md' },
             { text: '单请求生成循环', file: '03_single_request_loop.md' },
             { text: '请求生命周期', file: '04_request_lifecycle.md' },
             { text: '采样与停止', file: '05_sampling_stop.md' },
             { text: '单请求 K/V 语义', file: '06_single_request_kv_semantics.md' },
             { text: '流式输出与错误', file: '07_streaming_errors.md' },
-            { text: '真实 TinyLlama 生成', file: '08_real_tinyllama_generation.md' },
+            { text: '真实模型生成', file: '08_real_tinyllama_generation.md' },
             { text: '框架对照', file: '09_framework_comparison.md' },
           ]),
         ],
@@ -233,7 +252,7 @@ function createSidebar() {
         text: '验证与优化',
         collapsed: false,
         items: [
-          chapterGroup('07', '第 07 章 K/V Cache 与内存管理', '/chapter07_kv_cache/next', [
+          chapterGroup('07', '第 07 章 K/V 缓存与内存管理', '/chapter07_kv_cache', [
             { text: 'K/V 形状与连续缓存', file: '01_kv_baseline.md' },
             { text: '块表与物理内存', file: '02_block_mapping.md' },
             { text: '分页 K/V 事务', file: '03_paged_transaction.md' },
@@ -241,17 +260,17 @@ function createSidebar() {
             { text: '真实模型迁移', file: '05_real_model_migration.md' },
             { text: '生产扩展', file: '06_production_extensions.md' },
           ]),
-          chapterGroup('08', '第 08 章 调度与批处理', '/chapter08_scheduling/next', [
+          chapterGroup('08', '第 08 章 调度与批处理', '/chapter08_scheduling', [
             { text: '调度基线', file: '01_scheduler_baseline.md' },
-            { text: 'Step Batching', file: '02_step_batching.md' },
-            { text: 'Chunked Prefill 与优先级', file: '03_chunked_priority.md' },
-            { text: '真实 Tensor Batch', file: '04_tensor_batch.md' },
-            { text: 'Overlap Scheduling', file: '05_overlap_scheduling.md' },
+            { text: '单步计划与连续批处理', file: '02_step_batching.md' },
+            { text: '长输入、优先级与公平性', file: '03_chunked_priority.md' },
+            { text: '真实批量执行', file: '04_tensor_batch.md' },
+            { text: '重叠计划校验', file: '05_overlap_scheduling.md' },
             { text: '框架对照', file: '06_framework_comparison.md' },
           ]),
-          chapterGroup('09', '第 09 章 性能证据与优化', '/chapter09_performance/next', [
+          chapterGroup('09', '第 09 章 性能证据与优化', '/chapter09_performance', [
             { text: '正确性与负载', file: '01_correctness_workload.md' },
-            { text: 'Benchmark 入口', file: '02_benchmark_setup.md' },
+            { text: '实验入口', file: '02_benchmark_setup.md' },
             { text: '指标与统计', file: '03_metrics.md' },
             { text: '性能剖析工具', file: '04_profiling_tools.md' },
             { text: '热点归因', file: '05_hotspot_attribution.md' },
@@ -259,10 +278,10 @@ function createSidebar() {
             { text: 'A/B 与决策', file: '07_ab_decision.md' },
             { text: '框架对照', file: '08_framework_comparison.md' },
           ]),
-          chapterGroup('10', '第 10 章 推理服务', '/chapter10_serving/next', [
-            { text: 'ServiceCore 与准入', file: '01_service_core.md' },
+          chapterGroup('10', '第 10 章 推理服务', '/chapter10_serving', [
+            { text: '服务核心与准入', file: '01_service_core.md' },
             { text: '终态释放', file: '02_terminal_release.md' },
-            { text: 'Transport 与完整响应', file: '03_transport_completion.md' },
+            { text: '输入准备与完整响应', file: '03_transport_completion.md' },
             { text: 'SSE 与断连', file: '04_sse_disconnect.md' },
             { text: '并发与组批', file: '05_concurrency_batching.md' },
             { text: '可观测性', file: '06_observability.md' },

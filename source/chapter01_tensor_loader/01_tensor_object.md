@@ -1,6 +1,6 @@
 # 01.1 张量对象（`Tensor`）
 
-模型文件中的权重进入程序后，需要用同一种对象表达名称、形状、类型和底层字节。`Tensor` 将文件记录转换为后续视图和算子都能检查的数据对象。
+模型文件中的每个权重都需要名称、形状、数据类型和底层存储。本章的 `Tensor` 保存这些信息，让加载器能按名称查找权重，并检查数据是否完整。
 
 ## Tensor 保存哪些信息
 
@@ -10,32 +10,27 @@
 | --- | --- | --- |
 | 名称 | `name_` | 按模型结构约束定位权重 |
 | 逻辑布局 | `shape_`、`dtype_` | 校验元素数量和算子输入 |
-| 执行位置 | `device_`，当前为 CPU | 后续选择 CPU/GPU 计算后端 |
+| 存储位置 | `device_`，当前为 CPU | 标明加载后的权重位于主机内存 |
 | 物理数据 | `shared_ptr<vector<byte>>` | 共享底层存储并管理生命周期 |
 | 视图起点 | `offset_bytes_` | 定位当前权重数据的起始字节 |
-| 有效载荷 | `payload_bytes_` | 记录量化权重的真实字节数 |
+| 权重字节数 | `payload_bytes_` | 记录量化权重的实际存储大小 |
 
-形状（`shape`）描述各维长度，底层存储保存物理字节。加载器分别保存这两类信息，既能检查布局，也能保留量化权重的原始数据。Chapter02 会用独立的 Float32 教学张量继续学习形状、底层存储、偏移和视图。
+形状（shape）描述各维长度，数据类型决定元素怎样编码。例如，形状为 `[2, 3]` 的 Float32 权重有 `2 × 3 = 6` 个元素，需要 `6 × 4 = 24` 字节。`numel()` 返回元素数量，`bytes()` 返回权重所需字节数；量化权重按块编码，字节数由原始数据记录。
+
+存储大小与权重大小可以不同。若这 24 字节从距存储起点 16 字节处开始，`offset_bytes()` 为 `16`，存储至少需要 40 字节。`raw_data()` 返回已经加上偏移的地址，读取时只访问属于当前权重的范围。
+
+![形状为 2×3 的 Float32 权重在字节存储中的偏移与有效范围](../assets/diagrams/chapter01-tensor-byte-storage.svg)
 
 ## 从输入数据构造 Tensor
 
-接口和实现分别位于 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/tensor.h"><code>tensor.h</code></a> 与 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/tensor.cpp"><code>tensor.cpp</code></a>。`from_vector<T>()` 适合测试和普通数值，写入前会核对形状与元素数量；`to_vector<T>()` 读取前会核对数据类型和剩余存储长度。`from_raw_bytes()` 保留 GGUF 量化权重的原始字节，由对应格式加载器验证载荷。复制张量时共享底层存储；移动张量时转移对象状态，资源释放由 RAII 完成。
+普通数值与文件原始字节使用不同的构造方式：
 
-## 验证与衔接
+| 接口 | 数据处理 |
+| --- | --- |
+| `from_vector<T>()` | 核对形状与元素数量，将数值复制到字节存储 |
+| `to_vector<T>()` | 核对数据类型和剩余存储长度，再还原数值 |
+| `from_raw_bytes()` | 保留文件中的原始字节；具体格式由加载器校验 |
 
-从仓库根目录运行：
+复制 `Tensor` 时，两份对象共享底层存储；移动时转移对象状态。最后一个持有者释放后，存储随之释放。对应接口和实现见 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/tensor.h"><code>tensor.h</code></a> 与 <a href="https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/src/tensor.cpp"><code>tensor.cpp</code></a>。
 
-```bash
-bash code/chapter01_tensor_loader/run.sh
-```
-
-在测试中确认以下结果：
-
-1. `numel()` 与形状一致。
-2. `bytes()` 和原始权重数据大小一致。
-3. `raw_data()` 已包含 `offset_bytes`。
-4. 类型不匹配或存储长度不足时，类型化读取会失败。
-5. 非法形状、元素数量或越界偏移会明确失败。
-
-本章的 `Tensor` 面向模型文件中的权重。Chapter02 使用独立教学类型演示视图操作，两类对象通过公共 `TensorContract` 向算子提供形状、类型和存储范围。
-
+本章对象用于保存模型权重；Chapter02 使用独立的 Float32 教学张量学习形状变换与视图。

@@ -1,6 +1,6 @@
 # Chapter 08：Profiling Evidence 性能证据
 
-本目录不重新实现 Runtime，也不伪造硬件 trace。它保留重构前的结果文件、experiment/负载身份和 correctness-first A/B 判定。当前学习说明见 [Chapter09 Performance](../../../../source/chapter09_performance/next/intro.md)。
+本目录不重新实现 Runtime，也不伪造硬件 trace。它保留重构前的结果文件、experiment/负载身份和 correctness-first A/B 判定。当前学习说明见 [Chapter09 Performance](../../../../source/chapter09_performance/README.md)。
 
 ## 本章资产总览
 

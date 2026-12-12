@@ -56,4 +56,8 @@ torch.testing.assert_close(lhs @ rhs, expected)
 
 ## 运行并观察
 
-运行 `bash code/chapter03_matmul/scripts/run.sh`。固定示例应得到 `value(0,0)=58` 和 `value(1,1)=154`；跨章测试还会检查非零偏移视图、切片连续化和转置连续化。接下来阅读 [`03.4`](./04_gemv_gemm.md)，把这套乘加关系放回 Decode 和 Prefill；完成 CPU 主线后，可以选读 [`03.5`](./05_cublas_implement.md)。
+```bash
+bash code/chapter03_matmul/scripts/run.sh
+```
+
+示例应得到 `value(0,0)=58` 和 `value(1,1)=154`。默认测试核对算子调用、矩阵与视图的布局检查，并覆盖非零偏移、切片或转置连续化，以及非法形状、类型和存储范围。失败用例同时检查原输出保持不变。

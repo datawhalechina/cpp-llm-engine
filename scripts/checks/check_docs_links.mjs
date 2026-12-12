@@ -10,6 +10,13 @@ import {
   statSync,
 } from 'node:fs'
 import { dirname, extname, join, relative, resolve } from 'node:path'
+import { runInNewContext } from 'node:vm'
+import {
+  legacyAnchorRedirects,
+  legacyPageRedirects,
+  renderAnchorRedirectScript,
+  renderRedirectPage,
+} from '../../docs/.vitepress/redirects.mjs'
 import { siteBase } from '../../docs/.vitepress/site.mjs'
 
 const distDir = 'docs/.vitepress/dist'
@@ -210,6 +217,118 @@ for (const file of htmlFiles) {
   }
 }
 
+function checkRedirectTarget(file, target) {
+  const [path, anchor] = target.split('#')
+  const destination = join(distDir, path)
+  if (!existsSync(destination)) {
+    missing.push(`${file}: redirect target ${target} is missing`)
+  } else if (anchor && !readFileSync(destination, 'utf8').includes(`id="${anchor}"`)) {
+    missing.push(`${file}: redirect anchor ${target} is missing`)
+  }
+}
+
+let checkedRedirects = 0
+for (const [from, to] of Object.entries(legacyPageRedirects)) {
+  const file = join(distDir, from)
+  if (!existsSync(file)) {
+    missing.push(`${file}: published redirect page is missing`)
+    continue
+  }
+  const published = readFileSync(file, 'utf8')
+  const mappings = legacyAnchorRedirects[from] ?? {}
+  for (const target of [to, ...Object.values(mappings)]) {
+    checkRedirectTarget(file, target)
+  }
+
+  // Execute only our generated redirect script, never tutorial or remote scripts.
+  const hashes = ['', '#preserved-section', '#%E6%B5%8B%E8%AF%95', '#%invalid',
+    ...Object.keys(mappings).flatMap((anchor) => [`#${anchor}`, `#${encodeURIComponent(anchor)}`])]
+  for (const base of new Set([siteBase, '/', '/cpp-llm-engine/'])) {
+    const html = base === siteBase ? published : renderRedirectPage(from, base)
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1]
+    if (!script) {
+      missing.push(`${file}: redirect script is missing`)
+      continue
+    }
+    for (const hash of hashes) {
+      const source = new URL(base + from + '?source=legacy' + hash, 'https://docs.example')
+      let redirected
+      const location = {
+        href: source.href,
+        hash: source.hash,
+        search: source.search,
+        replace: (url) => { redirected = url },
+      }
+      let anchor = source.hash.slice(1)
+      try { anchor = decodeURIComponent(anchor) } catch {}
+      const mapped = Object.prototype.hasOwnProperty.call(mappings, anchor)
+      const expected = new URL(base + (mapped ? mappings[anchor] : to), source)
+      if (!mapped && !expected.hash) expected.hash = source.hash
+      expected.search = source.search
+      try {
+        runInNewContext(script, { location, URL }, { timeout: 1000 })
+        if (redirected !== expected.href) {
+          missing.push(`${file}: ${base}${hash} redirects to ${redirected}, expected ${expected.href}`)
+        }
+      } catch (error) {
+        missing.push(`${file}: redirect failed: ${error.message}`)
+      }
+    }
+  }
+  checkedRedirects += 1
+}
+
+let checkedAnchorPages = 0
+for (const [from, mappings] of Object.entries(legacyAnchorRedirects)) {
+  if (legacyPageRedirects[from]) continue
+  const file = join(distDir, from)
+  if (!existsSync(file)) {
+    missing.push(`${file}: page with relocated sections is missing`)
+    continue
+  }
+  for (const target of Object.values(mappings)) checkRedirectTarget(file, target)
+
+  const published = readFileSync(file, 'utf8')
+  const script = published.match(/<script\b[^>]*data-legacy-anchor-redirect[^>]*>([\s\S]*?)<\/script>/)?.[1]
+  if (!script) {
+    missing.push(`${file}: relocated-section redirect script is missing`)
+    continue
+  }
+  const hashes = ['', '#preserved-section', '#%invalid',
+    ...Object.keys(mappings).flatMap((anchor) => [`#${anchor}`, `#${encodeURIComponent(anchor)}`])]
+  for (const base of new Set([siteBase, '/', '/cpp-llm-engine/'])) {
+    const candidate = base === siteBase ? script : renderAnchorRedirectScript(from, base)
+    for (const hash of hashes) {
+      const source = new URL(base + from + '?source=legacy' + hash, 'https://docs.example')
+      let redirected
+      const location = {
+        href: source.href,
+        hash: source.hash,
+        search: source.search,
+        replace: (url) => { redirected = url },
+      }
+      let anchor = source.hash.slice(1)
+      try { anchor = decodeURIComponent(anchor) } catch {}
+      const target = mappings[anchor]
+      let expected
+      if (target) {
+        const url = new URL(base + target, source)
+        url.search = source.search
+        expected = url.href
+      }
+      try {
+        runInNewContext(candidate, { location, URL }, { timeout: 1000 })
+        if (redirected !== expected) {
+          missing.push(`${file}: ${base}${hash} redirects to ${redirected}, expected ${expected ?? 'no redirect'}`)
+        }
+      } catch (error) {
+        missing.push(`${file}: relocated-section redirect failed: ${error.message}`)
+      }
+    }
+  }
+  checkedAnchorPages += 1
+}
+
 if (missing.length > 0) {
   console.error('\nBroken generated internal links:')
   for (const item of missing) {
@@ -219,5 +338,5 @@ if (missing.length > 0) {
 }
 
 console.log(
-  `Checked ${repositoryMarkdownFiles.length} Markdown files, ${checkedLocalLinks} local links, ${checkedRepositoryLinks} repository links, and ${htmlFiles.length} generated HTML files.`,
+  `Checked ${repositoryMarkdownFiles.length} Markdown files, ${checkedLocalLinks} local links, ${checkedRepositoryLinks} repository links, ${htmlFiles.length} generated HTML files, ${checkedRedirects} legacy redirects, and ${checkedAnchorPages} pages with relocated-section redirects.`,
 )
