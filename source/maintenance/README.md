@@ -29,6 +29,8 @@ CI 只接入输入输出稳定、失败条件明确、结论可重复的检查�
 
 中文正文由 `source/` 经 `docs/` 的符号链接交给 VitePress；独立首页为 `docs/index.md`，产物为 `docs/.vitepress/dist/`。基础路径由 `docs/.vitepress/site.mjs` 统一定义，构建产物由工作流上传，仓库保存源文件。
 
+网站布局、配色与正文阅读样式统一在 `docs/.vitepress/theme/styles.css` 维护。
+
 1. 首次在仓库 `Settings → Pages → Source` 选择 **GitHub Actions**，将 `github-pages` 环境的部署来源限制为 `main`。
 2. PR 只验证；`main` 的推送或在 `main` 手动运行工作流时，文档检查、CPU 回归和发布验收全部成功后才部署。只有部署任务具有 Pages 写权限，配置见[CI 工作流](../../.github/workflows/ci.yml)。
 3. 发布后核对 Actions 输出的网址，检查首页、章节深层页、图片、源码和旧小节跳转。默认地址为 `https://datawhalechina.github.io/cpp-llm-engine/`；组织、仓库或域名变化时同步核对基础路径。

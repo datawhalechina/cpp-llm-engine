@@ -1,0 +1,182 @@
+:root {
+  --vp-font-family-base: 'Noto Sans CJK SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --vp-font-family-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --vp-c-brand-1: #176b82;
+  --vp-c-brand-2: #145b70;
+  --vp-c-brand-3: #176b82;
+  --vp-c-brand-soft: #176b8214;
+  --vp-c-divider: #dce5e8;
+  --vp-sidebar-bg-color: #f5f8f9;
+  --vp-code-bg: #edf3f5;
+  --vp-code-color: #17596d;
+  --doc-reading-width: 1120px;
+  --doc-outline-width: 208px;
+}
+
+.dark {
+  --vp-c-brand-1: #81d3d4;
+  --vp-c-brand-2: #a1e1df;
+  --vp-c-brand-3: #438f9e;
+  --vp-c-brand-soft: #81d3d417;
+  --vp-c-divider: #334247;
+  --vp-sidebar-bg-color: #1c2327;
+  --vp-code-bg: #263439;
+  --vp-code-color: #a1e1df;
+}
+
+.Layout .VPSidebar {
+  padding-right: 20px;
+  padding-left: 24px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--vp-c-divider) transparent;
+}
+
+.Layout .VPSidebarItem .text {
+  line-height: 1.65;
+}
+
+.Layout .VPSidebarItem.is-active > .item > .link {
+  border-radius: 5px;
+  background: var(--vp-c-brand-soft);
+}
+
+.Layout .VPDoc .vp-doc h1 {
+  letter-spacing: -0.025em;
+  line-height: 1.4;
+}
+
+.Layout .VPDoc .vp-doc p,
+.Layout .VPDoc .vp-doc li {
+  line-height: 1.85;
+}
+
+.Layout .VPDoc .vp-doc p:not(:has(img)),
+.Layout .VPDoc .vp-doc ul,
+.Layout .VPDoc .vp-doc ol {
+  max-width: 90ch;
+}
+
+.Layout .VPDoc .vp-doc a,
+.Layout .VPDoc .vp-doc :not(pre) > code {
+  overflow-wrap: anywhere;
+}
+
+.Layout .VPDoc .vp-doc table {
+  max-width: 100%;
+  border-radius: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--vp-c-brand-1) var(--vp-c-bg-soft);
+}
+
+.Layout .VPDoc .vp-doc th,
+.Layout .VPDoc .vp-doc td {
+  min-width: 144px;
+  padding: 12px 16px;
+  line-height: 1.75;
+  vertical-align: top;
+}
+
+.Layout .VPDoc .vp-doc th:last-child,
+.Layout .VPDoc .vp-doc td:last-child {
+  min-width: 224px;
+}
+
+.Layout .VPDoc .vp-doc th {
+  background: var(--vp-c-brand-soft);
+  font-weight: 600;
+}
+
+.Layout .vp-doc table:focus-visible,
+.Layout a:focus-visible,
+.Layout summary:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+}
+
+.Layout .VPDoc .vp-doc div[class*='language-'] {
+  margin-right: 0;
+  margin-left: 0;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+}
+
+@media (min-width: 960px) {
+  /* Keep the rails at the viewport edges instead of the default centered shell. */
+  .Layout .VPSidebar {
+    width: var(--vp-sidebar-width);
+    padding: var(--vp-nav-height) 20px 64px 24px;
+  }
+
+  .Layout .VPSidebar .curtain {
+    margin-right: -20px;
+    margin-left: -24px;
+  }
+
+  .Layout .VPContent.has-sidebar {
+    padding-right: 0;
+    padding-left: var(--vp-sidebar-width);
+  }
+
+  .Layout .VPNavBar.has-sidebar > .wrapper > .container > .title {
+    width: var(--vp-sidebar-width);
+    padding-right: 20px;
+    padding-left: 24px;
+  }
+
+  .Layout .VPNavBar.has-sidebar > .wrapper > .container > .content {
+    padding-right: 24px;
+    padding-left: var(--vp-sidebar-width);
+  }
+
+  .Layout .VPNavBar.has-sidebar .divider {
+    padding-left: var(--vp-sidebar-width);
+  }
+
+  .Layout .VPDoc.has-sidebar {
+    padding: 40px 24px 0 32px;
+  }
+
+  .Layout .VPDoc.has-sidebar > .container > .content {
+    min-width: 0;
+    padding: 0 0 96px;
+  }
+
+  .Layout .VPDoc.has-sidebar .content-container {
+    width: 100%;
+    max-width: var(--doc-reading-width);
+  }
+}
+
+@media (min-width: 1280px) {
+  .Layout .VPDoc.has-sidebar.has-aside > .container {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--doc-outline-width);
+    gap: 32px;
+    align-items: start;
+  }
+
+  .Layout .VPDoc.has-sidebar > .container > .aside {
+    width: var(--doc-outline-width);
+    max-width: none;
+    padding-left: 0;
+  }
+
+  .Layout .VPDoc.has-sidebar .aside-container {
+    right: 24px;
+    width: var(--doc-outline-width);
+    padding-top: calc(var(--vp-nav-height) + var(--vp-layout-top-height, 0px) + var(--vp-doc-top-height, 0px) + 40px);
+  }
+
+  .Layout .VPDoc.has-sidebar .aside-curtain {
+    right: 24px;
+    width: var(--doc-outline-width);
+  }
+
+  .Layout .VPDocAsideOutline .outline-link {
+    overflow: visible;
+    padding: 5px 0;
+    line-height: 1.65;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
