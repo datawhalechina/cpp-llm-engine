@@ -217,6 +217,40 @@ for (const file of htmlFiles) {
   }
 }
 
+const homepageFile = join(distDir, 'index.html')
+const homepage = readFileSync(homepageFile, 'utf8')
+const homepageStart = homepage.indexOf('class="learning-home"')
+const homepageContent = homepageStart < 0 ? '' : homepage.slice(homepageStart)
+if (homepageStart < 0) missing.push(`${homepageFile}: independent learning homepage is missing`)
+const homepageLinks = new Set([...homepageContent.matchAll(hrefPattern)].map((match) => match[1]))
+const chapterDirectories = readdirSync('source', { withFileTypes: true })
+  .filter((entry) => entry.isDirectory() && /^chapter\d{2}_/.test(entry.name))
+  .map((entry) => entry.name)
+const repositoryBase = 'https://github.com/datawhalechina/cpp-llm-engine/blob/main/'
+const requiredHomepageLinks = [
+  ...['cpu', 'gpu', 'multimodal'].map((route) => `${siteBase}guides/${route}_learning_plan.html`),
+  `${siteBase}foundation/intro.html`,
+  `${repositoryBase}exercises/foundation/README.md`,
+  ...chapterDirectories.flatMap((chapter) => [
+    `${siteBase}${chapter}/README.html`,
+    `${repositoryBase}code/${chapter}/README.md`,
+  ]),
+]
+for (const href of requiredHomepageLinks) {
+  if (!homepageLinks.has(href)) {
+    missing.push(`${homepageFile}: required learning entry ${href} is missing`)
+  }
+}
+const homepageSections = ['learning-routes', 'chapters-title', 'overview-title']
+let previousSection = -1
+for (const id of homepageSections) {
+  const position = homepageContent.indexOf(`id="${id}"`)
+  if (position < 0 || position <= previousSection) {
+    missing.push(`${homepageFile}: learning routes and chapters must precede architecture references (${id})`)
+  }
+  previousSection = position
+}
+
 function checkRedirectTarget(file, target) {
   const [path, anchor] = target.split('#')
   const destination = join(distDir, path)
@@ -337,6 +371,7 @@ if (missing.length > 0) {
   process.exit(1)
 }
 
+console.log(`Homepage navigation check passed: ${requiredHomepageLinks.length} learning entries and section order checked.`)
 console.log(
   `Checked ${repositoryMarkdownFiles.length} Markdown files, ${checkedLocalLinks} local links, ${checkedRepositoryLinks} repository links, ${htmlFiles.length} generated HTML files, ${checkedRedirects} legacy redirects, and ${checkedAnchorPages} pages with relocated-section redirects.`,
 )

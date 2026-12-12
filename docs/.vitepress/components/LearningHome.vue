@@ -5,9 +5,9 @@ import overview from '../../../source/assets/diagrams/tutorial-concept-map.svg'
 const page = (path) => withBase(`${path}.html`)
 const repository = 'https://github.com/datawhalechina/cpp-llm-engine/blob/main/'
 const routes = [
-  ['完整主线', '先用 CPU 看懂推理', '从 TinyLlama 开始，连接加载、解码、缓存、调度和服务。只有 CPU 也可以完成。', '/guides/cpu_learning_plan', '进入 CPU 学习计划'],
-  ['执行后端扩展', '用单卡 CUDA 验证加速', '保留相同的上层语义，学习设备内存、计算核和批处理，用测量结果判断优化。', '/guides/gpu_learning_plan', '进入 CUDA 学习计划'],
-  ['输入路径扩展', '让语言模型读懂图片', '通过 SmolVLM 学习图片预处理、视觉编码与嵌入序列，复用后续生成和服务。', '/guides/multimodal_learning_plan', '进入多模态学习计划'],
+  ['完整主线', '先用 CPU 看懂推理', '沿 TinyLlama 学习模型加载、解码器、缓存、调度与服务。', '/guides/cpu_learning_plan', '进入 CPU 学习计划'],
+  ['执行后端扩展', '用单卡 CUDA 学习加速', '把已验证的计算迁移到 GPU，学习设备内存、算子与批处理，并比较性能。', '/guides/gpu_learning_plan', '进入 CUDA 学习计划'],
+  ['输入路径扩展', '用 SmolVLM 学习图文推理', '学习图片预处理、视觉编码和图文嵌入，复用已有生成与服务。', '/guides/multimodal_learning_plan', '进入多模态学习计划'],
 ]
 const groups = [
   ['基础与真实基线', '准备工具，观察一次完整推理。', [
@@ -43,22 +43,11 @@ const chapterLink = (chapter) => page(`/${chapter[2]}`)
 
 <template>
 <div class="learning-home">
-  <section aria-labelledby="overview-title">
-    <div class="section-heading">
-      <span class="eyebrow">一条可运行的工程主线</span>
-      <h2 id="overview-title">从模型文件，到自己的推理服务</h2>
-      <p>先理解原理，再阅读 C++ 实现；每个阶段通过测试、参考结果或性能实验验证。最终得到可以替换组件、继续扩展的单机推理服务框架。</p>
-    </div>
-    <a class="architecture-link" :href="page('/reference/architecture')">
-      <img :src="overview" alt="教程架构：模型加载、张量、解码器、生成、缓存、调度与服务，以及 CUDA 和多模态扩展" width="1280" height="760">
-      <span>查看系统架构与组件关系 <span aria-hidden="true">↗</span></span>
-    </a>
-  </section>
   <section id="learning-routes" aria-labelledby="routes-title">
     <div class="section-heading">
-      <span class="eyebrow">按你的设备与兴趣选择</span>
-      <h2 id="routes-title">一条主线，两种扩展</h2>
-      <p>第一次学习建议从 CPU 开始。CUDA 替换执行后端，多模态扩展输入路径，都建立在同一条推理主线上。</p>
+      <span class="eyebrow">一条主线，两种扩展</span>
+      <h2 id="routes-title">选择学习路线</h2>
+      <p>第一次学习从 CPU 主线开始，CUDA 和多模态按需加入。</p>
     </div>
     <div class="route-grid">
       <a v-for="(route, index) in routes" :key="route[3]" class="route-card" :href="page(route[3])">
@@ -70,9 +59,9 @@ const chapterLink = (chapter) => page(`/${chapter[2]}`)
   </section>
   <section aria-labelledby="chapters-title">
     <div class="section-heading">
-      <span class="eyebrow">逐章构建，也能按需查阅</span>
-      <h2 id="chapters-title">从这里进入教程</h2>
-      <p>先读正文理解设计，再打开代码说明查看实现、命令与测试。代码链接进入 GitHub；C++ 基础薄弱时，可先按需完成 Foundation。</p>
+      <span class="eyebrow">阅读原理，动手实践</span>
+      <h2 id="chapters-title">按章节学习</h2>
+      <p>先读正文，再查看代码与运行方法。C++ 基础薄弱时，从 Foundation 按需补充。</p>
     </div>
     <div class="chapter-grid">
       <section v-for="(group, index) in groups" :key="group[0]" class="chapter-group" :aria-labelledby="`stage-${index}`">
@@ -89,9 +78,22 @@ const chapterLink = (chapter) => page(`/${chapter[2]}`)
       </section>
     </div>
   </section>
-  <nav class="resource-grid" aria-label="查阅与贡献">
-    <a v-for="[title, text, href] in resources" :key="title" :href="href"><strong>{{ title }} <span aria-hidden="true">↗</span></strong><span>{{ text }}</span></a>
-  </nav>
+  <section aria-labelledby="overview-title">
+    <div class="section-heading">
+      <span class="eyebrow">按需查阅与继续扩展</span>
+      <h2 id="overview-title">架构与参考资料</h2>
+    </div>
+    <nav class="resource-grid" aria-label="查阅与贡献">
+      <a v-for="[title, text, href] in resources" :key="title" :href="href"><strong>{{ title }} <span aria-hidden="true">↗</span></strong><span>{{ text }}</span></a>
+    </nav>
+    <details class="architecture-summary">
+      <summary>展开教程主图</summary>
+      <a class="architecture-link" :href="page('/reference/architecture')">
+        <img :src="overview" alt="教程架构：模型加载、张量、解码器、生成、缓存、调度与服务，以及 CUDA 和多模态扩展" width="1280" height="760" loading="lazy" decoding="async">
+        <span>查看系统架构与组件关系 <span aria-hidden="true">↗</span></span>
+      </a>
+    </details>
+  </section>
 </div>
 </template>
 
@@ -106,7 +108,10 @@ const chapterLink = (chapter) => page(`/${chapter[2]}`)
 .learning-home a.route-card, .learning-home a.architecture-link, .learning-home .resource-grid a, .learning-home .chapter-links a { text-decoration: none; color: inherit; }
 .learning-home a h3 { color: var(--vp-c-text-1); }
 .learning-home .chapter-links a { color: var(--home-accent); }
-a:focus-visible { outline: 3px solid var(--home-accent); outline-offset: 5px; border-radius: 6px; }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--home-accent); outline-offset: 5px; border-radius: 6px; }
+.architecture-summary { margin-top: 24px; border: 1px solid var(--home-line); border-radius: 16px; padding: 20px; }
+.architecture-summary summary { color: var(--home-accent); font-size: 15px; font-weight: 600; cursor: pointer; }
+.architecture-summary[open] summary { margin-bottom: 20px; }
 .architecture-link { display: block; border: 1px solid var(--home-line); border-radius: 20px; overflow: hidden; background: var(--home-surface); }
 .architecture-link img { display: block; width: 100%; height: auto; }
 .architecture-link > span { display: flex; justify-content: space-between; padding: 15px 22px; font-size: 14px; font-weight: 600; color: var(--home-accent); }
@@ -134,7 +139,7 @@ li:nth-child(n + 3) { border-top: 1px solid var(--home-line); }
 .chapter-links { display: flex; flex-wrap: wrap; gap: 12px 24px; }
 .chapter-links a { font-size: 14px; color: var(--home-accent); padding: 4px 0; }
 .chapter-links a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.resource-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; border-top: 1px solid var(--home-line); padding-top: 28px; }
+.resource-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .resource-grid a { display: flex; flex-direction: column; gap: 8px; padding: 18px; border: 1px solid var(--home-line); border-radius: 12px; }
 .resource-grid strong { font-size: 15px; color: var(--home-accent); }
 .resource-grid a > span { font-size: 13px; line-height: 1.6; color: var(--vp-c-text-2); }
