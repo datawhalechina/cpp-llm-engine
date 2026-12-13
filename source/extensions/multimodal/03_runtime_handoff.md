@@ -29,7 +29,7 @@ Prompt 解析产生文本片段和图片片段。文本词元经过 Token Embedd
 
 ## 纯文本与图文输入的差别
 
-纯文本经过 Tokenizer 和 Token Embedding 后即可进入语言 Decoder。图文输入多出图片预处理、Vision Encoder、Projector 和嵌入组装；这些阶段把图片转换为与文本嵌入同宽的向量。两条路径形成统一 embedding 后，共用 Language Decoder、Prefill、Decode、K/V Cache、调度与服务。
+纯文本先经分词器得到词元 ID，再查表得到词元嵌入。图文输入的文本部分使用相同步骤；图片另经预处理、视觉编码、空间合并与投影，得到与文本同宽的向量。组装器在图片占位位置展开视觉向量，形成语言解码器接收的嵌入序列。后续复用生成运行时、请求上下文、K/V 缓存、调度与服务。
 
 ![纯文本输入与图文输入的执行路径对比](../../assets/diagrams/text-vs-multimodal-input.svg)
 
