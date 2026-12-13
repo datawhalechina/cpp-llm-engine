@@ -33,7 +33,7 @@ git --version
 bash code/chapter00_quickstart/run.sh
 ```
 
-`smoke check passed` 表示编译器、CMake 和脚本入口可用。
+`100% tests passed` 表示最小程序与脚本测试通过，编译器、CMake 和脚本入口可用。
 
 ## 构建 llama.cpp
 

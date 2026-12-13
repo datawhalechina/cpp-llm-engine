@@ -1,23 +1,15 @@
-# Chapter 00 Quickstart
+# Chapter 00: Establish a Real Inference Baseline
 
-Get the first working inference baseline and understand how to read the main line.
+Run TinyLlama with llama.cpp to see how a model file, tokenizer, and generation loop work together. The chapter prepares a local CPU baseline before you implement these components yourself.
 
-## What you will do
+![Chapter00 in the tutorial: tools, model preparation, and real inference](../../../source/assets/diagrams/en/chapter00-main.svg)
 
-- Prepare the environment
-- Clone and build the baseline project
-- Run the first inference command
+## Chapter Pages
 
-## What you will have at the end
+| Page | What you learn |
+| --- | --- |
+| [00.1 Environment and build](./01_environment_and_build.md) | Prepare Linux/WSL2 tools and build the pinned llama.cpp revision |
+| [00.2 Model preparation](./02_model_preparation.md) | Download and verify TinyLlama, then compare the learning goals of other model architectures |
+| [00.3 First inference and troubleshooting](./03_first_inference.md) | Generate text, interpret timing output, and diagnose runtime failures |
 
-- a runnable first baseline
-- A clear bridge to the next chapter
-- A visible checkpoint for the English route
-
-## Status
-
-This is the English landing page for the chapter. The detailed Chinese pages remain the source of truth for now.
-
-## Next step
-
-Continue to [summary](summary) or move to [the next chapter](/en/chapter01_tensor_loader/intro).
+Build commands and expected results are in the [code README (Chinese)](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter00_quickstart/README.md). Continue with [Chapter01](../chapter01_tensor_loader/intro.md) to load model data in the tutorial's own C++ implementation.
