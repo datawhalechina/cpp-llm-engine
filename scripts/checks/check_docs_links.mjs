@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import { spawnSync } from 'node:child_process'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import {
   existsSync,
   readdirSync,
@@ -18,6 +20,7 @@ import {
   renderRedirectPage,
 } from '../../docs/.vitepress/redirects.mjs'
 import { siteBase } from '../../docs/.vitepress/site.mjs'
+import { translationSources } from '../../docs/.vitepress/translation-sources.mjs'
 
 const distDir = 'docs/.vitepress/dist'
 rmSync(distDir, { recursive: true, force: true })
@@ -87,6 +90,67 @@ const legacyCodeLinkPattern =
   /href="(?:\.\.\/)+_code\/|href="\/_code\//
 const repositoryLinkPattern =
   /https:\/\/github\.com\/datawhalechina\/cpp-llm-engine\/(?:blob|tree)\/main\/([^\s)"'<>#?]+)(?:[?#][^\s)"'<>]*)?/g
+
+function translationFindings(source, translated, sourceHash, svg = false) {
+  const findings = []
+  if (createHash('sha256').update(source).digest('hex') !== sourceHash) {
+    findings.push('source changed; review the translation before updating its source digest')
+  }
+  if (!svg) {
+    const commands = (text) => [...text.matchAll(/^```(?:bash|powershell)\r?\n[\s\S]*?^```[ \t]*$/gm)].map((match) => match[0])
+    if (JSON.stringify(commands(source)) !== JSON.stringify(commands(translated))) {
+      findings.push('translated command blocks must match the source exactly')
+    }
+    return findings
+  }
+
+  const viewBox = (text) => text.match(/\bviewBox="([^"]+)"/)?.[1]
+  const paths = (text) => [...text.matchAll(/<path\b[^>]*\bd="([^"]+)"/g)].map((match) => match[1])
+  const textNodes = (text) => [...text.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)]
+  if (!viewBox(source) || viewBox(source) !== viewBox(translated)
+      || JSON.stringify(paths(source)) !== JSON.stringify(paths(translated))) {
+    findings.push('translated SVG must preserve the source canvas and connectors')
+  }
+  if (textNodes(source).length !== textNodes(translated).length) {
+    findings.push('translated SVG must retain every text node')
+  }
+  if (!/<title\b/.test(translated) || !/<desc\b/.test(translated)
+      || /[\u3400-\u9fff]/.test(translated)) {
+    findings.push('translated SVG needs English labels, title, and description')
+  }
+  return findings
+}
+
+const translationFixture = '# Source\n```bash\nbash code/chapter00_quickstart/run.sh\n```\n'
+const translationFixtureHash = createHash('sha256').update(translationFixture).digest('hex')
+const translatedFixture = translationFixture.replace('# Source', '# Translation')
+assert.deepEqual(translationFindings(translationFixture, translatedFixture, translationFixtureHash), [])
+assert.ok(translationFindings(translationFixture + '\n', translatedFixture, translationFixtureHash)
+  .some((message) => message.includes('source changed')))
+assert.ok(translationFindings(translationFixture, translatedFixture.replace('run.sh', 'other.sh'), translationFixtureHash)
+  .some((message) => message.includes('command blocks')))
+const svgFixture = '<svg viewBox="0 0 100 100"><title>标题</title><desc>说明</desc><path d="M0 0L10 10"/><text>输入</text></svg>'
+const svgFixtureHash = createHash('sha256').update(svgFixture).digest('hex')
+const translatedSvgFixture = svgFixture.replace('标题', 'Title').replace('说明', 'Description').replace('输入', 'Input')
+assert.deepEqual(translationFindings(svgFixture, translatedSvgFixture, svgFixtureHash, true), [])
+assert.ok(translationFindings(svgFixture, translatedSvgFixture.replace('M0 0L10 10', 'M0 0L20 20'), svgFixtureHash, true)
+  .some((message) => message.includes('connectors')))
+assert.ok(translationFindings(svgFixture, translatedSvgFixture.replace('<text>Input</text>', ''), svgFixtureHash, true)
+  .some((message) => message.includes('text node')))
+assert.ok(translationFindings(svgFixture, translatedSvgFixture.replace('Input', '输入'), svgFixtureHash, true)
+  .some((message) => message.includes('English labels')))
+
+for (const { source, target, sha256 } of translationSources) {
+  linkedTargets.add(source)
+  linkedTargets.add(target)
+  if (!existsSync(source) || !existsSync(target)) {
+    linkMissing.push(`${target}: translation source or target is missing (${source})`)
+    continue
+  }
+  for (const finding of translationFindings(readFileSync(source, 'utf8'), readFileSync(target, 'utf8'), sha256, source.endsWith('.svg'))) {
+    linkMissing.push(`${target}: ${finding}`)
+  }
+}
 
 function localLinkTarget(file, link) {
   const [rawPath] = link.split(/[?#]/)
@@ -201,8 +265,65 @@ const missing = []
 const hrefPattern = /\bhref="([^"]+)"/g
 const imagePattern = /\bsrc="([^"]+)"/g
 
+function linkEntries(html) {
+  return [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].flatMap((match) => {
+    const href = match[1].match(/\bhref="([^"]+)"/)?.[1]
+    return href ? [{ href, label: match[2].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() }] : []
+  })
+}
+
+function checkSiteLocale(file, html) {
+  const path = relative(distDir, file).replaceAll('\\', '/')
+  const english = path.startsWith('en/')
+  const findings = []
+  const lang = html.match(/<html\b[^>]*\blang="([^"]+)"/)?.[1]
+  if (lang !== (english ? 'en-US' : 'zh-CN')) {
+    findings.push(`${file}: html lang must match the page language`)
+  }
+  if (legacyPageRedirects[path] || path === '404.html') return findings
+
+  const header = html.match(/<header\b[\s\S]*?<\/header>/)?.[0] ?? ''
+  const navigation = linkEntries(header)
+  const labels = new Set(navigation.map((link) => link.label))
+  for (const label of english ? ['Home', 'Start Learning', 'Reading Guide'] : ['首页', '开始学习', '英文入口']) {
+    if (!labels.has(label)) findings.push(`${file}: missing localized navigation entry ${label}`)
+  }
+  const languageLabel = english ? '中文' : 'English'
+  const languageTarget = english ? siteBase : `${siteBase}en/`
+  if (!navigation.some((link) => link.label === languageLabel && link.href === languageTarget)) {
+    findings.push(`${file}: language switch must open the selected language homepage`)
+  }
+  if (!navigation.some((link) => link.href === 'https://github.com/datawhalechina/cpp-llm-engine')) {
+    findings.push(`${file}: GitHub repository navigation entry is missing`)
+  }
+  if (!english) return findings
+
+  const headerText = header.replace(/<[^>]*>/g, '').replaceAll('中文', '')
+  if (/[\u3400-\u9fff]/.test(headerText)) {
+    findings.push(`${file}: English header contains Chinese navigation text`)
+  }
+  const sidebar = html.match(/<aside\b[^>]*class="[^"]*VPSidebar[^"]*"[\s\S]*?<\/aside>/)?.[0]
+  if (sidebar && !sidebar.includes('Start Here')) {
+    findings.push(`${file}: English sidebar is missing`)
+  }
+  for (const { href, label } of linkEntries(html)) {
+    if (!href.startsWith(siteBase) || href.startsWith(`${siteBase}en/`)) continue
+    if (href === siteBase && label === '中文') continue
+    if (!/\(Chinese\)|中文/i.test(label)) {
+      findings.push(`${file}: Chinese destination ${href} needs a visible (Chinese) label`)
+    }
+  }
+  for (const table of html.matchAll(/<table\b[^>]*>/g)) {
+    if (!table[0].includes('aria-label="Table, scroll horizontally"')) {
+      findings.push(`${file}: English table needs an English accessibility label`)
+    }
+  }
+  return findings
+}
+
 for (const file of htmlFiles) {
   const html = readFileSync(file, 'utf8')
+  missing.push(...checkSiteLocale(file, html))
   for (const match of html.matchAll(hrefPattern)) {
     const target = hrefToFile(match[1], file)
     if (target && !existsSync(target)) {
@@ -216,6 +337,33 @@ for (const file of htmlFiles) {
     }
   }
 }
+
+// Exercise the language gate itself so valid destinations alone cannot hide regressions.
+const englishSampleFile = join(distDir, 'en/language-gate-fixture.html')
+const englishSample = `<html lang="en-US"><body><header>
+  <a href="${siteBase}en/">Home</a>
+  <a href="${siteBase}en/chapter00_quickstart/intro.html">Start Learning</a>
+  <a href="${siteBase}en/guide.html">Reading Guide</a>
+  <a href="${siteBase}">中文</a>
+  <a href="https://github.com/datawhalechina/cpp-llm-engine">GitHub</a>
+  </header><aside class="VPSidebar">Start Here</aside>
+  <table aria-label="Table, scroll horizontally"></table></body></html>`
+assert.deepEqual(checkSiteLocale(englishSampleFile, englishSample), [])
+assert.ok(checkSiteLocale(englishSampleFile, englishSample.replace('lang="en-US"', 'lang="zh-CN"'))
+  .some((message) => message.includes('html lang')))
+assert.ok(checkSiteLocale(englishSampleFile, englishSample.replace('</header>', '首页</header>'))
+  .some((message) => message.includes('Chinese navigation text')))
+assert.ok(checkSiteLocale(englishSampleFile, englishSample.replaceAll(`href="${siteBase}"`, 'href="/missing-language/"'))
+  .some((message) => message.includes('language switch')))
+assert.ok(checkSiteLocale(englishSampleFile, englishSample.replaceAll('Start Here', '开始这里'))
+  .some((message) => message.includes('English sidebar')))
+assert.ok(checkSiteLocale(englishSampleFile, englishSample.replace('Table, scroll horizontally', '表格，可横向滚动'))
+  .some((message) => message.includes('English accessibility label')))
+const chineseLink = `<a href="${siteBase}chapter07_kv_cache/README.html">Chapter07</a>`
+assert.ok(checkSiteLocale(englishSampleFile, englishSample.replace('</body>', `${chineseLink}</body>`))
+  .some((message) => message.includes('visible (Chinese) label')))
+assert.deepEqual(checkSiteLocale(englishSampleFile, englishSample.replace('</body>',
+  `${chineseLink.replace('>Chapter07<', '>Chapter07 (Chinese)<')}</body>`)), [])
 
 const homepageFile = join(distDir, 'index.html')
 const homepage = readFileSync(homepageFile, 'utf8')
@@ -372,6 +520,8 @@ if (missing.length > 0) {
 }
 
 console.log(`Homepage navigation check passed: ${requiredHomepageLinks.length} learning entries and section order checked.`)
+console.log(`Site language check passed: ${htmlFiles.length} pages and language-gate regression cases checked.`)
+console.log(`Translation sync check passed: ${translationSources.length} source/translation pairs and translation-gate regression cases checked.`)
 console.log(
   `Checked ${repositoryMarkdownFiles.length} Markdown files, ${checkedLocalLinks} local links, ${checkedRepositoryLinks} repository links, ${htmlFiles.length} generated HTML files, ${checkedRedirects} legacy redirects, and ${checkedAnchorPages} pages with relocated-section redirects.`,
 )
