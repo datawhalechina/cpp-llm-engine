@@ -7,46 +7,25 @@ hero:
   tagline: From the first runnable baseline to a verifiable inference pipeline
   actions:
     - theme: brand
-      text: Open the English tutorial entry
-      link: /en/README
+      text: Start with Chapter00
+      link: /en/chapter00_quickstart/intro
     - theme: alt
-      text: Read the guide
+      text: Choose a reading path
       link: /en/guide
 
 features:
-  - title: English navigation first
-    details: English readers can start from the entry pages, then move into the main line when ready.
-  - title: Route-separated
-    details: The site uses / and /en/ as separate routes so language choice stays visible.
-  - title: Phase-based rollout
-    details: We translate entry pages first, then expand to chapter intros and summaries.
+  - title: Learn on CPU
+    details: Follow model loading, tensors, operators, generation, cache, scheduling, and serving on a local machine.
+  - title: Extend to one GPU
+    details: Use optional CUDA implementations to study device memory, kernels, batching, and performance trade-offs.
+  - title: Compare model architectures
+    details: Study dense models, mixture-of-experts models, and image-text input through their effects on the inference engine.
 ---
 
-## What this is
+## About the Tutorial
 
-This is the English landing page for the tutorial. It is intentionally lightweight: the goal is to let English readers find the project, understand the reading path, and reach the first entry points quickly.
+Build a single-machine LLM inference service in C++, starting from a real TinyLlama baseline. Each stage connects a principle to runnable code and checks its behavior with tests, reference results, or performance measurements.
 
-## Engine Layer
+Start with the [Chapter00 walkthrough](./chapter00_quickstart/intro.md) in English, covering the environment, model download, and first inference. The [reading guide](./guide.md), Chapter01-06 overviews, and selected [Foundation](./foundation/intro.md) and [reference](./reference/README.md) pages are also available in English. Links marked **(Chinese)** open material that is currently provided in Chinese.
 
-The tutorial focuses on the engine layer first: the part that turns a static model into a runnable runtime with clear boundaries for tensor representation, weight loading, operator execution, decoder structure, runtime state, KV cache, quantization, backend adaptation, testing, and benchmarking.
-
-Think of Python inference frameworks as the "control tower" and the C++ inference engine as the "engine":
-
-- the control tower organizes requests and workflows
-- the engine executes the hot path, manages memory and state, and determines latency and throughput
-
-If you want the fuller explanation, open [training vs inference frameworks](/en/reference/framework_comparison).
-If you want the shortest route map, start from [guide](/en/guide).
-
-## What you will see
-
-- The main tutorial entry
-- The reading guide
-- Foundation and chapter landing pages in English
-- The Chinese main line when you need the full walkthrough
-
-## Who this is for
-
-- Readers who want an English entry point first
-- Contributors who need a clear route map before translating more pages
-- Anyone comparing the Chinese main line with the English navigation layer
+Source code and tests are shared by both languages. Visit the [GitHub repository](https://github.com/datawhalechina/cpp-llm-engine) to explore the implementation or report a problem.

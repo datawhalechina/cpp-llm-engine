@@ -1,23 +1,12 @@
-# Chapter 02 Tensor Views and Shared Storage
+# Chapter 02: Tensor Views and Shared Storage
 
-Introduce view semantics, shared storage, reshape, and slice operations.
+A shape, strides, and an offset describe how to read a block of data. Use CPU Float32 tensors to distinguish a view that reinterprets storage from an operation that copies data into a new layout.
 
-## What you will do
+## Topics
 
-- Use shared storage safely
-- Reshape tensors without copying data
-- Build the first tensor-view tests
+- Shared storage ownership and borrowed input/output views.
+- Reshape, transpose, slicing, and element offsets.
+- Contiguous copies and reusable temporary workspaces.
+- Tests for indexing, aliasing, bounds, and state after failure.
 
-## What you will have at the end
-
-- safe view operations over shared storage
-- A clear bridge to the next chapter
-- A visible checkpoint for the English route
-
-## Status
-
-This is the English landing page for the chapter. The detailed Chinese pages remain the source of truth for now.
-
-## Next step
-
-Continue to [summary](summary) or move to [the next chapter](/en/chapter03_matmul/intro).
+Read the [chapter walkthrough (Chinese)](/chapter02_tensor_ops/README) and [code README (Chinese)](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter02_tensor_ops/README.md). [Chapter03](../chapter03_matmul/intro.md) uses these layouts as inputs to matrix multiplication.

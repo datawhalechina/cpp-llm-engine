@@ -1,29 +1,13 @@
-# Chapter 06 Generation Runtime and Serving Basics
+# Chapter 06: Single-Request Generation
 
-Turn a single DecoderLayer into a generation runtime with cache and sampling.
+Turn model forward calls into a generation loop. Prefill processes the prompt, decode extends the sequence, sampling chooses output tokens, and request state records progress and the reason for stopping.
 
-## What you will do
+## Topics
 
-- Add embeddings and positional information
-- Build naive generation and KV cache
-- Connect sampling and end-to-end tests
+- Request data, model executors, and per-request contexts.
+- Prefill/decode positions, token history, and single-request K/V.
+- Sampling, stop conditions, cancellation, timeouts, and failures.
+- Streaming callbacks and the order in which tokens and state are committed.
+- A shared generation loop for CPU, CUDA, and image-text inputs.
 
-## What you will have at the end
-
-- a minimal generation runtime with cache and sampling
-- A clear bridge to the next chapter
-- A visible checkpoint for the English route
-
-## Status
-
-This is the English landing page for the chapter. The detailed Chinese pages remain the source of truth for now.
-
-## Next step
-
-Continue to [summary](summary). Chapters 07-10 currently use the Chinese source of truth.
-
-## Related Reading
-
-- Prerequisites: read the Chapter 04 Decoder and Chapter 05 Quantization pages first, because this runtime consumes their executable model path.
-- Later use: Chapter 07 manages paged K/V, Chapter 08 schedules batches, Chapter 09 records performance evidence, and Chapter 10 serves requests.
-- Roadmap: if you want the full 03–06 path first, start from [the Chapter 03 intro](/en/chapter03_matmul/intro). It summarizes the reading order from operators to quantization.
+Read the [chapter walkthrough (Chinese)](/chapter06_generation/README) and [code README (Chinese)](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter06_generation/README.md). Continue with [Chapter07: K/V Cache (Chinese)](/chapter07_kv_cache/README) for paged storage and shared prefixes; Chapter08 adds scheduling and Chapter10 adds the service layer.

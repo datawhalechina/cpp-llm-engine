@@ -1,23 +1,12 @@
-# Chapter 01 Model Weights and Tensor Objects
+# Chapter 01: Load Weights and Tokenize Input
 
-Introduce the Tensor abstraction and the loader that maps model weights into memory.
+Convert a model file into configuration and named weight tensors, and convert input text into token IDs. Small teaching files expose parsing failures before the same ideas are applied to real GGUF models.
 
-## What you will do
+## Topics
 
-- Define a practical Tensor interface
-- Load weights from disk
-- Verify the loaded data before moving on
+- Tensor names, shapes, types, byte ranges, and storage ownership.
+- File parsing and validation before weights enter an operator.
+- Tokenization, model metadata, and architecture-specific weight layouts.
+- Separating host-side parsing from later device upload and model assembly.
 
-## What you will have at the end
-
-- a loader that can map weights into Tensor objects
-- A clear bridge to the next chapter
-- A visible checkpoint for the English route
-
-## Status
-
-This is the English landing page for the chapter. The detailed Chinese pages remain the source of truth for now.
-
-## Next step
-
-Continue to [summary](summary) or move to [the next chapter](/en/chapter02_tensor_ops/intro).
+Read the [chapter walkthrough (Chinese)](/chapter01_tensor_loader/README) for the explanations and the [code README (Chinese)](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter01_tensor_loader/README.md) for implementation and tests. [Chapter02](../chapter02_tensor_ops/intro.md) then studies how views interpret shared storage.

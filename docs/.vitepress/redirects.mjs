@@ -56,7 +56,21 @@ const chapterRedirects = Object.fromEntries(
   ]),
 )
 
+const englishSummaryChapters = [
+  'chapter00_quickstart',
+  'chapter01_tensor_loader',
+  'chapter02_tensor_ops',
+  'chapter03_matmul',
+  'chapter04_attention',
+  'chapter05_quantization',
+  'chapter06_generation',
+]
+
 export const legacyPageRedirects = Object.freeze({
+  'en/README.html': 'en/index.html',
+  ...Object.fromEntries(englishSummaryChapters.map((chapter) => [
+    `en/${chapter}/summary.html`, `en/${chapter}/intro.html`,
+  ])),
   'chapter00_quickstart/intro.html': 'chapter00_quickstart/README.html',
   'chapter01_tensor_loader/intro.html': 'chapter01_tensor_loader/README.html',
   'chapter02_tensor_ops/intro.html': 'chapter02_tensor_ops/README.html',
@@ -84,6 +98,24 @@ const anchorRedirects = Object.fromEntries(
     },
   ]),
 )
+anchorRedirects['en/README.html'] = {
+  'roles': 'en/index.html#about-the-tutorial',
+  'engine-layer': 'en/index.html#about-the-tutorial',
+  'start-here': 'en/guide.html#start-here',
+  'coverage-status': 'en/index.html#about-the-tutorial',
+  'main-line': 'en/guide.html#start-here',
+  'notes': 'en/index.html#about-the-tutorial',
+  'daily-checks': 'en/guide.html#code-and-checks',
+}
+for (const [index, chapter] of englishSummaryChapters.entries()) {
+  const target = `en/${chapter}/intro.html`
+  anchorRedirects[`en/${chapter}/summary.html`] = {
+    'what-this-chapter-closed': target,
+    'what-you-should-remember': `${target}#${index === 0 ? 'chapter-pages' : 'topics'}`,
+    'next-step': target,
+    ...(index >= 3 ? { 'related-reading': target } : {}),
+  }
+}
 anchorRedirects['chapter06_generation/next/intro.html']['跨章协作'] =
   'chapter06_generation/01_request_contract.html#跨章协作'
 anchorRedirects['chapter07_kv_cache/next/intro.html']['当前缓存分成哪些层次'] =
@@ -164,6 +196,7 @@ export function renderRedirectPage(from, base) {
   const target = legacyPageRedirects[from]
   if (!target) throw new Error('Unknown legacy documentation route: ' + from)
   const destination = base + target
+  const english = from.startsWith('en/')
   const configuration = JSON.stringify({
     base,
     destination,
@@ -172,10 +205,10 @@ export function renderRedirectPage(from, base) {
 
   return [
     '<!doctype html>',
-    '<html lang="zh-CN"><head><meta charset="utf-8">',
+    `<html lang="${english ? 'en-US' : 'zh-CN'}"><head><meta charset="utf-8">`,
     '<link rel="canonical" href="' + destination.split('#')[0] + '">',
     '<noscript><meta http-equiv="refresh" content="0; url=' + destination + '"></noscript>',
-    '<title>教程页面已移动</title>',
+    `<title>${english ? 'Tutorial page moved' : '教程页面已移动'}</title>`,
     '<script>',
     '(function () {',
     '  const route = ' + configuration,
@@ -188,7 +221,7 @@ export function renderRedirectPage(from, base) {
     '  location.replace(url.href)',
     '})()',
     '</script></head>',
-    '<body><a href="' + destination + '">打开教程页面</a></body></html>',
+    '<body><a href="' + destination + '">' + (english ? 'Open the tutorial page' : '打开教程页面') + '</a></body></html>',
     '',
   ].join('\n')
 }

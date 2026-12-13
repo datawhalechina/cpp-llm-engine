@@ -26,7 +26,7 @@ This usually means the CPU path and CUDA path have different prerequisites. Chec
 
 ### 3.1 Why does memory usage keep growing during generation?
 
-The most common reason is that cache, buffer, or intermediate results are not being reused as expected. Check the `KV Cache`, scheduler, and request lifecycle in `chapter06_generation` first.
+Check which data grows: Chapter06 tracks one request's history, Chapter07 manages K/V storage and shared prefixes, and Chapter08 decides which requests execute together. Compare live request count, cache usage, and workspace reuse before attributing growth to a leak.
 
 ### 3.2 Why does quantization still consume a lot of memory?
 
@@ -38,9 +38,9 @@ Quantization usually lowers weight storage cost first, but it does not automatic
 
 Separate correctness tests from benchmark measurements. Fix logic first, then measure performance. If you mix them, the result is usually unstable.
 
-### 4.2 Why should I read the chapter `intro.md` first?
+### 4.2 Why start from a chapter overview?
 
-The `intro.md` shows the chapter's position, learning content, source order, and verification criteria. Chapter conclusions and verification steps are kept there instead of in separate `summary.md` pages.
+The overview explains what the chapter covers and links to the detailed walkthrough and code README. Build commands and test results belong with the implementation; the reading guide connects the chapters.
 
 ## 5. How to use this page
 

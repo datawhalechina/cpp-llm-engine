@@ -193,7 +193,7 @@ We compress those ideas into a more teachable path:
 - Use it to locate which layer the tutorial is actually teaching
 - Treat it as a map, not as a replacement for the main line
 
-If you want the shortest route map, start from [guide.md](/en/guide) or [README.md](/en/README), then come back here when you need the engine-layer map.
+For a reading path, start from the [reading guide](/en/guide). The [English homepage](/en/) introduces the project.
 
 ## 10. Related chapters
 

@@ -4,11 +4,11 @@ This section keeps cross-chapter learning plans, environment setup, and reproduc
 
 ## Contents
 
-- [CPU six-task learning plan](/guides/cpu_learning_plan)
-- [GPU six-task learning plan](/guides/gpu_learning_plan)
-- [Multimodal six-task learning plan](/guides/multimodal_learning_plan)
-- [CUDA installation and environment setup](/guides/setup_cuda)
-- [Optional vLLM service quickstart](/guides/vllm_service_quickstart)
+- [CPU six-task learning plan (Chinese)](/guides/cpu_learning_plan)
+- [GPU six-task learning plan (Chinese)](/guides/gpu_learning_plan)
+- [Multimodal six-task learning plan (Chinese)](/guides/multimodal_learning_plan)
+- [CUDA installation and environment setup (Chinese)](/guides/setup_cuda)
+- [Optional vLLM service quickstart (Chinese)](/guides/vllm_service_quickstart)
 
 ## How to use it
 

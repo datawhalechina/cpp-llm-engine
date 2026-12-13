@@ -1,29 +1,6 @@
 # Foundation
 
-This section prepares the background you need before the main line.
-
-## What it is for
-
-- C++ language basics, ownership, and lifecycle
-- Build system and environment setup
-- Debugging and testing habits
-- Design and data-layout thinking
-- A small project that closes the foundation loop
-
-## How to use it
-
-- Read the pages in order if you are new to the stack.
-- Skip ahead if you already know a topic well enough.
-- Return here only when the main line exposes a gap you need to fill.
-
-## Status
-
-The foundation pages now have English coverage.
-This page gives you the role of the section and the reading order.
-
-## Next step
-
-When you are ready, move on to [chapter00_quickstart](../chapter00_quickstart/intro).
+Review C++ ownership, builds, tests, data structures, and CUDA concepts as needed while reading the main chapters. The English pages below cover F01-F09; the [complete Foundation index (Chinese)](/foundation/intro) also includes readiness, concurrency, numerical validation, device-resource lifetime, and performance measurement.
 
 ## Page map
 
@@ -36,3 +13,5 @@ When you are ready, move on to [chapter00_quickstart](../chapter00_quickstart/in
 - [07 Common CUDA Libraries](07_cuda_common_libraries)
 - [08 PyTorch to C++ Bridge](08_pytorch_to_cpp_bridge)
 - [09 Minimal C++ / CUDA Project](09_minimal_cpp_cuda_project)
+
+Pair the concepts with the [exercise collection (Chinese)](https://github.com/datawhalechina/cpp-llm-engine/blob/main/exercises/foundation/README.md), or start the inference tutorial with [Chapter00](../chapter00_quickstart/intro.md).
