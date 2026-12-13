@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="650" viewBox="0 0 1280 650" role="img" aria-labelledby="title desc">
-  <title id="title">代表性推理策略从语义进入执行与验证</title>
-  <desc id="desc">计算策略和系统策略先固定数值、状态和事务规则，再分别进入平台无关控制面、CPU 参考实现与 CUDA 数据面，最后由 Chapter09 建立正确性和性能证据。</desc>
+  <title id="title">代表性推理策略的输入输出、执行与验证</title>
+  <desc id="desc">计算与模型结构关注数值和布局，缓存与调度关注请求和资源状态。明确输入输出与验证要求后，分别在缓存调度、CPU 参考算法或 CUDA 设备计算中实现。对应章节验证正确性，Chapter09 负责性能测量、剖析与优化判定。</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f8f3e7"/><stop offset="1" stop-color="#e5f0ec"/></linearGradient>
     <filter id="shadow" x="-10%" y="-15%" width="120%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#173832" flood-opacity="0.10"/></filter>
@@ -10,37 +10,37 @@
     </style>
   </defs>
   <rect width="1280" height="650" fill="url(#bg)"/>
-  <text x="50" y="50" class="title">代表性推理策略：先固定语义，再选择执行位置</text>
-  <text x="50" y="78" class="subtitle">计算策略回答“怎样算”，系统策略回答“怎样组织请求与状态”；稳定规则让不同执行路径可以比较。</text>
+  <text x="50" y="50" class="title">推理策略：先明确输入输出，再比较执行实现</text>
+  <text x="50" y="78" class="subtitle">计算关注数值与布局，缓存和调度关注请求与资源；CPU 与 CUDA 实现使用对应的结果和状态检查。</text>
 
-  <rect x="50" y="103" width="570" height="28" rx="14" fill="#f5dfbf"/><text x="335" y="122" text-anchor="middle" class="group" fill="#8b5b20">计算策略 · 数值、布局与局部执行</text>
-  <rect x="660" y="103" width="570" height="28" rx="14" fill="#dcece3"/><text x="945" y="122" text-anchor="middle" class="group" fill="#276052">系统策略 · 请求、缓存与资源状态</text>
+  <rect x="50" y="103" width="570" height="28" rx="14" fill="#f5dfbf"/><text x="335" y="122" text-anchor="middle" class="group" fill="#8b5b20">计算与模型结构 · 数值与布局</text>
+  <rect x="660" y="103" width="570" height="28" rx="14" fill="#dcece3"/><text x="945" y="122" text-anchor="middle" class="group" fill="#276052">缓存与调度 · 请求与资源状态</text>
 
-  <rect x="50" y="148" width="174" height="76" class="box" fill="#fff2de"/><text x="137" y="178" text-anchor="middle" class="heading">量化 Linear</text><text x="137" y="202" text-anchor="middle" class="small">格式 · scale · 点积</text>
-  <rect x="246" y="148" width="174" height="76" class="box" fill="#fff2de"/><text x="333" y="178" text-anchor="middle" class="heading">在线 Attention</text><text x="333" y="202" text-anchor="middle" class="small">分块 Softmax · 因果</text>
-  <rect x="442" y="148" width="178" height="76" class="box" fill="#fff2de"/><text x="531" y="178" text-anchor="middle" class="heading">MLA / MoE</text><text x="531" y="202" text-anchor="middle" class="small">压缩状态 · 专家路由</text>
-  <rect x="660" y="148" width="174" height="76" class="box" fill="#e9f5ee"/><text x="747" y="178" text-anchor="middle" class="heading">分页 K/V</text><text x="747" y="202" text-anchor="middle" class="small">块表 · 事务 · 回收</text>
-  <rect x="856" y="148" width="174" height="76" class="box" fill="#e9f5ee"/><text x="943" y="178" text-anchor="middle" class="heading">连续批处理</text><text x="943" y="202" text-anchor="middle" class="small">预算 · 选择 · 回滚</text>
-  <rect x="1052" y="148" width="178" height="76" class="box" fill="#e9f5ee"/><text x="1141" y="178" text-anchor="middle" class="heading">Radix Cache</text><text x="1141" y="202" text-anchor="middle" class="small">最长匹配 · 引用计数</text>
+  <rect x="50" y="148" width="174" height="76" class="box" fill="#fff2de"/><text x="137" y="178" text-anchor="middle" class="heading">量化线性层</text><text x="137" y="202" text-anchor="middle" class="small">格式 · 缩放 · 点积</text>
+  <rect x="246" y="148" width="174" height="76" class="box" fill="#fff2de"/><text x="333" y="178" text-anchor="middle" class="heading">分块在线注意力</text><text x="333" y="202" text-anchor="middle" class="small">分块计算 · 在线 Softmax</text>
+  <rect x="442" y="148" width="178" height="76" class="box" fill="#fff2de"/><text x="531" y="178" text-anchor="middle" class="heading">MLA / MoE</text><text x="531" y="202" text-anchor="middle" class="small">低秩注意力 · 专家路由</text>
+  <rect x="660" y="148" width="174" height="76" class="box" fill="#e9f5ee"/><text x="747" y="178" text-anchor="middle" class="heading">分页 K/V</text><text x="747" y="202" text-anchor="middle" class="small">块表 · 预留与回收</text>
+  <rect x="856" y="148" width="174" height="76" class="box" fill="#e9f5ee"/><text x="943" y="178" text-anchor="middle" class="heading">连续批处理</text><text x="943" y="202" text-anchor="middle" class="small">词元预算 · 批次选择</text>
+  <rect x="1052" y="148" width="178" height="76" class="box" fill="#e9f5ee"/><text x="1141" y="178" text-anchor="middle" class="heading">前缀缓存（Radix）</text><text x="1141" y="202" text-anchor="middle" class="small">最长前缀匹配 · 引用计数</text>
 
   <path d="M137 224V250H640M333 224V250M531 224V250M747 224V250M943 224V250M1141 224V250H640" class="soft"/>
   <path d="M640 250V273" class="line"/>
 
   <rect x="215" y="273" width="850" height="88" class="box" fill="#f7fbf9" stroke="#4f8277"/>
-  <text x="640" y="305" text-anchor="middle" class="heading">稳定契约与状态规则</text>
-  <text x="640" y="330" text-anchor="middle" class="code">shape · layout · ownership · request state · reserve / commit / rollback</text>
-  <text x="640" y="350" text-anchor="middle" class="small">不同策略共享验证原则，但通过各自接口进入对应实现</text>
+  <text x="640" y="305" text-anchor="middle" class="heading">输入输出与验证要求</text>
+  <text x="640" y="330" text-anchor="middle" class="small">形状与布局 · 数据所有权 · 数值误差 · 请求状态 · 预留、提交与回滚</text>
+  <text x="640" y="350" text-anchor="middle" class="small">计算检查数值，缓存与调度检查状态；分别通过对应接口实现</text>
 
   <path d="M640 361V390H210V418" class="line"/><path d="M640 361V418" class="line"/><path d="M640 390H1070V418" class="line"/>
 
   <rect x="50" y="418" width="320" height="112" class="box" fill="#e7f2e9"/>
-  <text x="210" y="450" text-anchor="middle" class="heading">平台无关控制面</text><text x="210" y="476" text-anchor="middle" class="small">BlockTable · Scheduler · Prefix Store</text><text x="210" y="499" text-anchor="middle" class="small">选择工作、预留资源、提交或回滚</text><text x="210" y="519" text-anchor="middle" class="code">Chapter07 · 08</text>
+  <text x="210" y="450" text-anchor="middle" class="heading">缓存与调度决策</text><text x="210" y="476" text-anchor="middle" class="small">块表 · 调度器 · 前缀缓存</text><text x="210" y="499" text-anchor="middle" class="small">选择请求，预留资源，提交或回滚</text><text x="210" y="519" text-anchor="middle" class="small">第 07–08 章 · CPU/CUDA 共用</text>
   <rect x="480" y="418" width="320" height="112" class="box" fill="#fff2de"/>
-  <text x="640" y="450" text-anchor="middle" class="heading">CPU 参考与批执行</text><text x="640" y="476" text-anchor="middle" class="small">标量公式 · 量化 block · 在线 Softmax</text><text x="640" y="499" text-anchor="middle" class="small">固定正确性，并提供可运行算法语义</text><text x="640" y="519" text-anchor="middle" class="code">Chapter04 · 05 · model</text>
+  <text x="640" y="450" text-anchor="middle" class="heading">CPU 参考与批量计算</text><text x="640" y="476" text-anchor="middle" class="small">标量公式 · 量化块 · 在线 Softmax</text><text x="640" y="499" text-anchor="middle" class="small">运行参考算法，核对计算结果</text><text x="640" y="519" text-anchor="middle" class="small">第 04–05 章 · 模型实现</text>
   <rect x="910" y="418" width="320" height="112" class="box" fill="#e4eef9"/>
-  <text x="1070" y="450" text-anchor="middle" class="heading">CUDA 数据面</text><text x="1070" y="476" text-anchor="middle" class="small">设备内存 · 融合 Kernel · 分页读取</text><text x="1070" y="499" text-anchor="middle" class="small">量化 GEMV · GQA/MLA · MoE 批执行</text><text x="1070" y="519" text-anchor="middle" class="code">code/cuda · model · engine</text>
+  <text x="1070" y="450" text-anchor="middle" class="heading">CUDA 设备计算</text><text x="1070" y="476" text-anchor="middle" class="small">设备内存 · 融合计算核 · 分页读取</text><text x="1070" y="499" text-anchor="middle" class="small">量化线性层 · 注意力 · 专家批量计算</text><text x="1070" y="519" text-anchor="middle" class="small">CUDA 后端 · 模型与引擎集成</text>
 
   <path d="M210 530V558H640M640 530V558M1070 530V558H640" class="soft"/><path d="M640 558V575" class="line"/>
   <rect x="180" y="575" width="920" height="48" rx="16" fill="#173832"/>
-  <text x="640" y="605" text-anchor="middle" class="heading inverse">Chapter09：正确性 → 真实模型 → 配对实验 → 性能剖析 → 保留或调整</text>
+  <text x="640" y="605" text-anchor="middle" class="heading inverse">各章先验证正确性；第 09 章比较性能、分析原因并决定保留或调整</text>
 </svg>
