@@ -32,10 +32,10 @@ assert similarity >= similarity_threshold
 
 | 比较层级 | 输入必须固定 | 主要证据 | 失败时定位 |
 | --- | --- | --- | --- |
-| block 解码 | packed payload、格式参数 | 逐元素最大误差 | layout、scale、bit unpack |
-| Linear | 激活、权重、shape | max/mean error、cosine | 解码或累加顺序 |
-| Decoder 中间量 | prompt、模型、backend policy | Attention/FFN 输出差值 | 首个偏离层和 projection |
-| 最终生成 | tokenizer、prompt、Sampler | logits 数值指标、greedy token 序列 | 误差传播是否改变决策 |
+| 量化块解码 | 打包权重、格式参数 | 逐元素最大误差 | 字节布局、缩放因子、位解包 |
+| 线性层 | 激活、权重、形状 | 最大误差、平均误差、余弦相似度 | 解码或累加顺序 |
+| 解码器中间量 | 输入词元、模型、计算后端 | 注意力与前馈网络输出差值 | 首个偏离层和投影计算 |
+| 最终生成 | 分词器、输入文本、采样器 | 候选分数数值指标、贪心词元序列 | 误差传播是否改变决策 |
 
 ## 同历史比较与自由生成分别检查什么
 
@@ -45,23 +45,9 @@ assert similarity >= similarity_threshold
 
 ## 仓库中的验证证据
 
-Q4_K CPU reference 使用真实 TinyLlama `token_embd.weight` 与 llama.cpp reference 交叉验证；Q6_K 使用 `blk.0.ffn_down.weight` 做同类验证。Q8_0 使用合成 block 和真实 SmolVLM 路径检查 decode-and-dot、embedding-prefill 与完整 Decoder 输出。Q3_K/Q4_K/Q5_0/Q5_1/Q5_K 由固定 block 和 Qwen1.5-MoE 两层对照共同验证；layer-1 的 Q5_0 打包专家 down 和 Q4_K 共享专家 down 会经过同一 Linear policy。
+本章先用固定量化块检查九种格式，再比较相同输入下的参考与融合线性层。TinyLlama、Qwen1.5-MoE、DeepSeek-V2-Lite 和 SmolVLM 的模型级对照继续检查这些格式进入解码器后的组合误差。
 
-Q2_K 与 IQ4_NL 先用固定 block 检查分组参数和非线性码表，再进入 DeepSeek-V2-Lite 的真实稠密层、MoE 层和 27 层 Decoder。双词元第 1 层输出余弦相似度为 `0.999859`，完整 logits 余弦相似度为 `0.999616`，贪心词元与 llama.cpp 一致。
-
-CUDA MoE 对照进一步检查量化格式进入专家执行后的组合误差。主机计算路由与稳定 Top-K，CUDA 执行命中的 Q2_K Gate/Up、IQ4_NL Down 和共享专家；真实第 1 层路由与 CPU 一致，单独 FFN 输出最大绝对误差为 `5.82e-10`。连接 MLA 与双残差后的整层最大误差为 `9.83e-7`。运行 `CUDA_HOME=/usr/local/cuda-12.8 bash code/engine/scripts/run_deepseek_v2_lite_cuda_moe.sh` 可以复现两级结果。
-
-| 验证对象 | 当前证据 | 通过标准 |
-| --- | --- | --- |
-| INT8 教学格式 | 固定整数、scale 和预期浮点值 | `q * scale` 与预期一致 |
-| Q4_K/Q6_K 解码 | 真实 GGUF payload 对照 reference | 元素数、layout 和数值一致 |
-| fused CPU Linear | reference、scalar、AVX2 同输入 | 输出落在格式容差内 |
-| 真实 Decoder policy | 固定 TinyLlama prompt，同轮 llama.cpp reference | logits 满足误差阈值、greedy 序列一致、双 Context 相互隔离 |
-| Q8_0 多模态路径 | token-prefill 与 embedding-prefill | logits/top-1 一致 |
-| Qwen1.5-MoE 混合量化 | Q3_K/Q4_K/Q5_0/Q5_1/Q5_K 专家与共享专家 | Top-K、层输出、logits 和 greedy 词元满足约定 |
-| DeepSeek 混合量化 | Q2_K Gate/Up、IQ4_NL Down 与真实 MLA/MoE 层 | 中间 Tensor、27 层 logits 与 greedy 词元满足约定 |
-
-性能 A/B 的硬件、编译器、预热和多轮统计集中在[实验与验证资产索引](../reference/experiment_assets.md)，并由 Chapter09 统一解释。只有机器、模型、形状和计算后端等条件一致的样本才能直接比较耗时。
+测试划分与真实模型命令见[本章代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/chapter05_quantization/README.md#运行与验证)，模型中间量和数值结果见[模型代码说明](https://github.com/datawhalechina/cpp-llm-engine/blob/main/code/model/README.md#所有权与执行边界)。性能实验的条件与样本统一由 [Chapter09](../chapter09_performance/README.md) 和[实验资产索引](../reference/experiment_assets.md)介绍。
 
 ## 运行验证
 
@@ -69,12 +55,4 @@ CUDA MoE 对照进一步检查量化格式进入专家执行后的组合误差�
 bash code/chapter05_quantization/scripts/run.sh
 ```
 
-默认测试检查教学 INT8 的舍入、饱和与非法缩放因子，九种格式的分块结果、参考与融合线性层的容差，以及 Chapter02 激活视图、非法形状和载荷、不可用计算后端。示例还输出教学 INT8 的反量化值与线性层结果。
-
-准备好 TinyLlama GGUF 后，继续检查完整解码器：
-
-```bash
-bash code/chapter05_quantization/scripts/run_real_decoder.sh
-```
-
-该入口比较同轮 llama.cpp 的候选分数与四词元贪心序列，并检查独立请求上下文和词元/嵌入预填充的一致性。
+看到 CTest 全部通过，表示教学 INT8、九种 GGUF 格式及线性层对照通过本章默认测试；真实模型对照按上面的代码说明继续进行。

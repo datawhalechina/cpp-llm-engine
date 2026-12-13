@@ -78,7 +78,7 @@ INT8 教学路径由 <a href="https://github.com/datawhalechina/cpp-llm-engine/b
 
 | 路径 | 输入 | 输出或消费方式 | 用途 |
 | --- | --- | --- | --- |
-| INT8 `DequantizeOp` | 整数 Tensor、标量 scale | Float32 Tensor | 建立最小公式与 dtype 契约 |
+| INT8 `DequantizeOp` | 整数 Tensor、标量 scale | Float32 Tensor | 核对反量化公式与数据类型要求 |
 | 九种 GGUF block reference | GGUF packed blocks | 完整浮点权重或等价参考结果 | 校验格式和 fused 结果 |
 | fused Linear | packed blocks、激活向量 | 直接累加输出 | 避免完整反量化中间量 |
 
