@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="670" viewBox="0 0 1200 670" role="img" aria-labelledby="title desc">
   <title id="title">纯文本输入与图文输入的执行路径对比</title>
-  <desc id="desc">纯文本只经过分词和词元嵌入，图文输入额外经过图片预处理、视觉编码器和投影层；两条路径组成统一嵌入后，共用语言模型预填充、解码、缓存、调度与服务。</desc>
+  <desc id="desc">两条文本路径都先分词得到词元编号，再查表生成词元嵌入。图文路径还将图片预处理、视觉编码、空间合并与投影的结果按占位位置插入文本序列。两类嵌入使用相同语言模型宽度，下方按职责列出复用的生成、上下文、调度与服务组件。</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f8f2e5"/>
@@ -24,79 +24,81 @@
 
   <rect width="1200" height="670" fill="url(#bg)"/>
   <text x="55" y="55" class="title">纯文本与图文：输入处理不同，生成主线相同</text>
-  <text x="55" y="84" class="subtitle">图文增加视觉输入成本；统一 embedding 后共用 Decoder、K/V Cache、Scheduler 与 Service，无需第二套 Runtime</text>
+  <text x="55" y="84" class="subtitle">文本与图片转换为同一宽度的嵌入后，复用语言模型的生成、缓存、调度与服务。</text>
+  <text x="55" y="105" class="small">T 为文本序列长度，P 为图文序列长度，D 为语言模型嵌入宽度。</text>
 
   <rect x="45" y="120" width="1110" height="150" class="laneBox" stroke="#b68743" stroke-dasharray="8 6"/>
   <text x="70" y="151" class="lane">纯文本输入</text>
   <rect x="70" y="175" width="160" height="66" class="box" fill="#fff6dc"/>
-  <text x="112" y="202" class="heading">文本</text>
-  <text x="92" y="226" class="small">prompt string</text>
+  <text x="150" y="202" text-anchor="middle" class="heading">文本</text>
+  <text x="150" y="226" text-anchor="middle" class="small">输入提示词</text>
   <rect x="285" y="175" width="180" height="66" class="box" fill="#fff6dc"/>
-  <text x="328" y="202" class="heading">Tokenizer</text>
-  <text x="320" y="226" class="small">text -&gt; token ids</text>
-  <rect x="520" y="175" width="210" height="66" class="box" fill="#f3e7d4"/>
-  <text x="548" y="202" class="heading">Token Embedding</text>
-  <text x="562" y="226" class="small">[T, language width]</text>
+  <text x="375" y="202" text-anchor="middle" class="heading">分词器</text>
+  <text x="375" y="226" text-anchor="middle" class="small">文本 → 词元 ID</text>
+  <rect id="text-token-embedding" x="520" y="175" width="210" height="66" class="box" fill="#f3e7d4"/>
+  <text x="625" y="202" text-anchor="middle" class="heading">词元嵌入</text>
+  <text x="625" y="226" text-anchor="middle" class="small">查表得到向量</text>
   <path d="M230 208 H285" class="flow"/>
   <path d="M465 208 H520" class="flow"/>
 
   <rect x="45" y="295" width="1110" height="190" class="laneBox" stroke="#4f8277" stroke-dasharray="8 6"/>
   <text x="70" y="326" class="lane">图文输入</text>
   <rect x="70" y="350" width="160" height="66" class="box" fill="#fff6dc"/>
-  <text x="112" y="377" class="heading">文本</text>
-  <text x="92" y="401" class="small">prompt + media marker</text>
+  <text x="150" y="377" text-anchor="middle" class="heading">图文提示词</text>
+  <text x="150" y="401" text-anchor="middle" class="small">文本与图片占位符</text>
   <rect x="285" y="350" width="180" height="66" class="box" fill="#fff6dc"/>
-  <text x="328" y="377" class="heading">Tokenizer</text>
-  <text x="312" y="401" class="small">text rows · width D</text>
+  <text x="375" y="377" text-anchor="middle" class="heading">分词器</text>
+  <text x="375" y="401" text-anchor="middle" class="small">文本片段 → 词元 ID</text>
+  <rect id="multimodal-token-embedding" x="520" y="350" width="210" height="66" class="box" fill="#f3e7d4"/>
+  <text x="625" y="377" text-anchor="middle" class="heading">词元嵌入</text>
+  <text x="625" y="401" text-anchor="middle" class="small">查表得到文本向量</text>
   <path d="M230 383 H285" class="flow"/>
+  <path id="multimodal-token-ids" d="M465 383 H520" class="flow"/>
 
   <rect x="70" y="430" width="160" height="42" class="box" fill="#e7eff9"/>
-  <text x="112" y="457" class="heading">图片</text>
+  <text x="150" y="457" text-anchor="middle" class="heading">图片预处理</text>
   <rect x="285" y="430" width="180" height="42" class="box" fill="#e7eff9"/>
-  <text x="312" y="457" class="heading">Patch / SigLIP</text>
+  <text x="375" y="457" text-anchor="middle" class="heading">视觉编码（SigLIP）</text>
   <rect x="520" y="430" width="210" height="42" class="box" fill="#e7eff9"/>
-  <text x="574" y="457" class="heading">Projector</text>
+  <text x="625" y="457" text-anchor="middle" class="heading">空间合并与投影</text>
   <path d="M230 451 H285" class="flow"/>
   <path d="M465 451 H520" class="flow"/>
 
-  <rect x="790" y="350" width="290" height="122" class="box" fill="#dcece7"/>
-  <text x="826" y="382" class="heading">Embedding Composition</text>
-  <text x="820" y="411" class="body">text + visual -&gt; [P, D]</text>
-  <text x="820" y="440" class="small">视觉行替换媒体占位位置</text>
-  <path d="M465 383 H790" class="flow"/>
+  <rect id="multimodal-composition" x="790" y="350" width="290" height="122" class="box" fill="#dcece7"/>
+  <text x="935" y="382" text-anchor="middle" class="heading">图文嵌入组装</text>
+  <text x="935" y="411" text-anchor="middle" class="body">文本向量 + 视觉向量 → [P, D]</text>
+  <text x="935" y="440" text-anchor="middle" class="small">视觉向量替换图片占位符</text>
+  <path id="multimodal-text-vectors" d="M730 383 H790" class="flow"/>
   <path d="M730 451 H790" class="flow"/>
 
   <rect x="790" y="175" width="290" height="66" class="box" fill="#f3e7d4"/>
-  <text x="820" y="202" class="heading">统一 Embedding 序列</text>
-  <text x="846" y="226" class="small">纯文本 [T,D]</text>
+  <text x="935" y="202" text-anchor="middle" class="heading">文本嵌入序列</text>
+  <text x="935" y="226" text-anchor="middle" class="small">[T, D]</text>
   <path d="M730 208 H790" class="flow"/>
 
   <rect x="250" y="505" width="830" height="35" rx="12" fill="#f8eadf" stroke="#284b45" stroke-width="2"/>
-  <text x="690" y="528" class="body" text-anchor="middle">统一 Embedding 边界：两类输入在此交接给语言模型</text>
+  <text x="665" y="528" class="body" text-anchor="middle">统一嵌入接口：同一宽度 D，序列长度随输入变化</text>
   <path d="M1080 208 H1120 V522 H1080" class="flow"/>
   <path d="M935 472 V505" class="flow"/>
 
   <rect x="45" y="555" width="1110" height="95" class="box" fill="#e7f3e8"/>
-  <text x="65" y="585" class="heading">共享主线</text>
+  <text x="65" y="585" class="heading">共享组件</text>
 
   <rect x="170" y="575" width="220" height="52" rx="11" fill="#f7fbf9" stroke="#4f8277" stroke-width="1.8"/>
-  <text x="198" y="597" class="heading">Language Decoder</text>
-  <text x="224" y="617" class="small">Prefill / Decode</text>
+  <text x="280" y="597" text-anchor="middle" class="heading">生成运行时与解码器</text>
+  <text x="280" y="617" text-anchor="middle" class="small">预填充 · 逐词元解码</text>
 
   <rect x="430" y="575" width="190" height="52" rx="11" fill="#f7fbf9" stroke="#4f8277" stroke-width="1.8"/>
-  <text x="464" y="597" class="heading">请求 Context</text>
-  <text x="485" y="617" class="small">K/V Cache</text>
+  <text x="525" y="597" text-anchor="middle" class="heading">请求上下文</text>
+  <text x="525" y="617" text-anchor="middle" class="small">位置与 K/V 缓存</text>
 
   <rect x="660" y="575" width="200" height="52" rx="11" fill="#f7fbf9" stroke="#4f8277" stroke-width="1.8"/>
-  <text x="704" y="597" class="heading">Scheduler</text>
-  <text x="696" y="617" class="small">Continuous Batch</text>
+  <text x="760" y="597" text-anchor="middle" class="heading">调度器</text>
+  <text x="760" y="617" text-anchor="middle" class="small">连续批处理</text>
 
   <rect x="900" y="575" width="180" height="52" rx="11" fill="#f7fbf9" stroke="#4f8277" stroke-width="1.8"/>
-  <text x="947" y="597" class="heading">Service</text>
-  <text x="957" y="617" class="small">HTTP / SSE</text>
+  <text x="990" y="597" text-anchor="middle" class="heading">服务接口</text>
+  <text x="990" y="617" text-anchor="middle" class="small">HTTP / SSE</text>
 
   <path d="M280 540 V575" class="flow"/>
-  <path d="M390 601 H430" class="flow"/>
-  <path d="M620 601 H660" class="flow"/>
-  <path d="M860 601 H900" class="flow"/>
 </svg>
