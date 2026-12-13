@@ -35,7 +35,7 @@ const resources = [
   ['参考资料', '架构、模型支持、术语与公式', page('/reference/README')],
   ['代码索引', '组件结构与运行入口', page('/code/README')],
   ['参与贡献', '从问题反馈、文档与测试开始', `${repository}CONTRIBUTING.md`],
-  ['English', 'English introduction and navigation', page('/en/README')],
+  ['English', 'English introduction and navigation', withBase('/en/')],
 ]
 const codeLink = (chapter) => `${repository}${chapter[3] || `code/${chapter[2].split('/')[0]}`}/README.md`
 const chapterLink = (chapter) => page(`/${chapter[2]}`)

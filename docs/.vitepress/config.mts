@@ -20,13 +20,12 @@ export default defineConfig({
   lastUpdated: true,
   markdown: {
     config(md) {
-      const tableOpen = md.renderer.rules.table_open
       md.renderer.rules.table_open = (tokens, index, options, env, renderer) => {
         tokens[index].attrSet('tabindex', '0')
-        tokens[index].attrSet('aria-label', '表格，可横向滚动')
-        return tableOpen
-          ? tableOpen(tokens, index, options, env, renderer)
-          : renderer.renderToken(tokens, index, options)
+        tokens[index].attrSet('aria-label', env.relativePath?.startsWith('en/')
+          ? 'Table, scroll horizontally'
+          : '表格，可横向滚动')
+        return renderer.renderToken(tokens, index, options)
       }
     },
   },
@@ -49,20 +48,55 @@ export default defineConfig({
     },
   },
   locales: {
-    '/': {
+    root: {
       lang: 'zh-CN',
       label: '中文',
       title: '从零构建 C++ LLM 推理引擎',
       description: '从 GGUF、Tensor、Decoder 到 KV Cache、调度与推理服务',
+      themeConfig: {
+        outline: { label: '本页目录' },
+        docFooter: { prev: '上一页', next: '下一页' },
+        sidebarMenuLabel: '章节菜单',
+        returnToTopLabel: '返回顶部',
+        langMenuLabel: '切换语言',
+        darkModeSwitchLabel: '外观',
+        skipToContentLabel: '跳到正文',
+      },
     },
-    '/en/': {
+    en: {
       lang: 'en-US',
       label: 'English',
       title: 'C++ LLM Inference Engine Tutorial',
       description: 'Build an LLM inference engine from scratch',
+      themeConfig: {
+        siteTitle: 'C++ LLM Engine',
+        nav: [
+          { text: 'Home', link: '/en/' },
+          { text: 'Start Learning', link: '/en/chapter00_quickstart/intro' },
+          { text: 'Reading Guide', link: '/en/guide' },
+          {
+            text: 'Resources',
+            items: [
+              { text: 'Foundation', link: '/en/foundation/intro' },
+              { text: 'Learning Plans', link: '/en/guides/README' },
+              { text: 'Reference', link: '/en/reference/README' },
+            ],
+          },
+        ],
+        sidebar: createEnglishSidebar(),
+      },
     },
   },
   themeConfig: {
+    // Untranslated pages have no matching route; switch to the chosen homepage.
+    i18nRouting: false,
+    socialLinks: [
+      {
+        icon: 'github',
+        link: 'https://github.com/datawhalechina/cpp-llm-engine',
+        ariaLabel: 'GitHub: cpp-llm-engine',
+      },
+    ],
     sidebar: createSidebar(),
     nav: [
       { text: '首页', link: '/' },
@@ -86,20 +120,8 @@ export default defineConfig({
           { text: '代码索引', link: '/code/README' },
         ],
       },
-      { text: '英文入口', link: '/en/README' },
+      { text: '英文入口', link: '/en/' },
     ],
-    locales: {
-      '/en/': {
-        nav: [
-          { text: 'Home', link: '/en/' },
-          { text: 'Tutorial Entry', link: '/en/README' },
-          { text: 'Guide', link: '/en/guide' },
-          { text: 'Learning Guides', link: '/en/guides/README' },
-          { text: 'Reference', link: '/en/reference/README' },
-        ],
-        sidebar: createEnglishSidebar(),
-      },
-    },
   },
 })
 
@@ -133,37 +155,59 @@ function chapterGroup(chapterCode: string, text: string, base: string, pages: Ar
   }
 }
 
-function chapterLandingGroup(chapterCode: string, text: string, base: string) {
-  return {
-    text,
-    collapsed: true,
-    items: [
-      { text: numberedText(`${chapterCode}.0`, 'Intro'), link: `/en${base}/intro` },
-      { text: numberedText(`${chapterCode}.1`, 'Summary'), link: `/en${base}/summary` },
-    ],
-  }
-}
-
 function createEnglishSidebar() {
   return {
     '/en/': [
       {
-        text: 'Tutorial Guide',
+        text: 'Start Here',
         collapsed: false,
         items: [
           { text: 'Home', link: '/en/' },
-          { text: 'Tutorial Entry', link: '/en/README' },
-          { text: 'Guide', link: '/en/guide' },
+          { text: 'Reading Guide', link: '/en/guide' },
           { text: 'Learning Guides', link: '/en/guides/README' },
           { text: 'Design References', link: '/en/reference/README' },
-          { text: 'Foundation', link: '/en/foundation/intro' },
-          chapterLandingGroup('00', 'Chapter 00 Quickstart', '/chapter00_quickstart'),
-          chapterLandingGroup('01', 'Chapter 01 Model Weights and Tensor Objects', '/chapter01_tensor_loader'),
-          chapterLandingGroup('02', 'Chapter 02 Tensor Views and Shared Storage', '/chapter02_tensor_ops'),
-          chapterLandingGroup('03', 'Chapter 03 MatMul and Compute Backends', '/chapter03_matmul'),
-          chapterLandingGroup('04', 'Chapter 04 Decoder Structure and Attention', '/chapter04_attention'),
-          chapterLandingGroup('05', 'Chapter 05 Quantization', '/chapter05_quantization'),
-          chapterLandingGroup('06', 'Chapter 06 Generation Runtime and Serving Basics', '/chapter06_generation'),
+        ],
+      },
+      {
+        text: 'Foundation',
+        collapsed: true,
+        items: [
+          { text: 'Overview', link: '/en/foundation/intro' },
+          { text: 'F01 C++ Basics', link: '/en/foundation/01_cxx_basics' },
+          { text: 'F02 CMake and Build Basics', link: '/en/foundation/02_cmake_build_basics' },
+          { text: 'F03 CUDA Environment', link: '/en/foundation/03_cuda_environment_basics' },
+          { text: 'F04 Debugging and Testing', link: '/en/foundation/04_debugging_testing_basics' },
+          { text: 'F05 OOP and Design', link: '/en/foundation/05_oop_and_design_basics' },
+          { text: 'F06 Data Structures and Algorithms', link: '/en/foundation/06_data_structure_algorithm_basics' },
+          { text: 'F07 CUDA Libraries', link: '/en/foundation/07_cuda_common_libraries' },
+          { text: 'F08 PyTorch to C++', link: '/en/foundation/08_pytorch_to_cpp_bridge' },
+          { text: 'F09 Minimal C++/CUDA Project', link: '/en/foundation/09_minimal_cpp_cuda_project' },
+        ],
+      },
+      {
+        text: 'Chapters',
+        collapsed: false,
+        items: [
+          { text: '00 Real Inference Baseline', link: '/en/chapter00_quickstart/intro' },
+          { text: '00.1 Environment and Build', link: '/en/chapter00_quickstart/01_environment_and_build' },
+          { text: '00.2 Model Preparation', link: '/en/chapter00_quickstart/02_model_preparation' },
+          { text: '00.3 First Inference and Troubleshooting', link: '/en/chapter00_quickstart/03_first_inference' },
+          { text: '01 Model Loading and Tokenization', link: '/en/chapter01_tensor_loader/intro' },
+          { text: '02 Tensor Views and Shared Storage', link: '/en/chapter02_tensor_ops/intro' },
+          { text: '03 MatMul and Compute Backends', link: '/en/chapter03_matmul/intro' },
+          { text: '04 Decoder Blocks and Attention', link: '/en/chapter04_attention/intro' },
+          { text: '05 Weight Quantization', link: '/en/chapter05_quantization/intro' },
+          { text: '06 Single-Request Generation', link: '/en/chapter06_generation/intro' },
+        ],
+      },
+      {
+        text: 'Continue in Chinese',
+        collapsed: true,
+        items: [
+          { text: '07 K/V Cache (Chinese)', link: '/chapter07_kv_cache/README' },
+          { text: '08 Scheduling (Chinese)', link: '/chapter08_scheduling/README' },
+          { text: '09 Performance (Chinese)', link: '/chapter09_performance/README' },
+          { text: '10 Serving (Chinese)', link: '/chapter10_serving/README' },
         ],
       },
     ],
