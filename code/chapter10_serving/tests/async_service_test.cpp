@@ -14,6 +14,7 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <stdexcept>
 #include <thread>
@@ -91,6 +92,7 @@ public:
 class LifecycleRunner final : public chapter06_generation::ExecutorBatchRunner {
 public:
     int failure = 0;
+    std::optional<std::size_t> throw_on_adopt;
     mutable std::size_t releases = 0;
     bool bind_request(const std::shared_ptr<chapter06_generation::RequestModelExecutor>&,
                       std::size_t, std::string*) const override {
@@ -102,7 +104,8 @@ public:
         return 0;
     }
     bool adopt_cached_prefix(const std::shared_ptr<chapter06_generation::RequestModelExecutor>&,
-                             std::size_t, chapter06_generation::Request&, std::string*) const override {
+                             std::size_t id, chapter06_generation::Request&, std::string*) const override {
+        if (throw_on_adopt == id) throw std::runtime_error("prefix adoption failure");
         if (failure == 5) return false;
         return true;
     }
@@ -168,6 +171,39 @@ int main() {
                 CPP_LLM_CHECK_EQ(suite, loop.snapshot().metrics.cleanup_errors_total, 1U);
             }
         }
+    });
+
+    suite.run("a prefix adoption exception does not fail the next waiting request", [&] {
+        GenerationConfig config; config.max_new_tokens = 1;
+        Runtime runtime(config); GreedySampler sampler;
+        LifecycleRunner runner;
+        runner.throw_on_adopt = 2;
+        ServiceCore service(2, 1, {}, {}, {}, &runner);
+        AsyncServiceLoop loop(service, runtime, sampler, 8);
+
+        // Hold the worker until both requests are queued for the same dispatch.
+        const auto gate = std::make_shared<PrefillGate>();
+        const auto first = loop.submit(1, {1, 2}, std::make_shared<BlockingPrefillExecutor>(gate));
+        {
+            std::unique_lock<std::mutex> lock(gate->mutex);
+            CPP_LLM_REQUIRE(suite, gate->changed.wait_for(
+                lock, std::chrono::seconds(10), [&] { return gate->entered; }));
+        }
+        const auto bad = loop.submit(2, {1, 2}, std::make_shared<FailingExecutor>(1));
+        const auto good = loop.submit(3, {1, 3}, std::make_shared<FailingExecutor>(1));
+        { const std::lock_guard<std::mutex> lock(gate->mutex); gate->open = true; }
+        gate->changed.notify_all();
+
+        CPP_LLM_CHECK(suite, first.wait().status == AsyncCompletionStatus::completed);
+        const auto failed = bad.wait();
+        CPP_LLM_CHECK(suite, failed.status == AsyncCompletionStatus::failed);
+        CPP_LLM_CHECK_EQ(suite, failed.error, "prefix adoption failure");
+        CPP_LLM_CHECK(suite, good.wait().status == AsyncCompletionStatus::completed);
+        const auto snapshot = loop.snapshot();
+        CPP_LLM_CHECK_EQ(suite, snapshot.metrics.failed_total, 1U);
+        CPP_LLM_CHECK_EQ(suite, snapshot.metrics.completed_total, 2U);
+        CPP_LLM_CHECK_EQ(suite, snapshot.metrics.released_total, 3U);
+        CPP_LLM_CHECK_EQ(suite, runner.releases, 3U);
     });
 
     suite.run("oversized unchunked prefill fails instead of busy looping", [&] {

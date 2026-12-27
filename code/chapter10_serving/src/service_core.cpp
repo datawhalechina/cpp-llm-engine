@@ -10,6 +10,7 @@
 #include "chapter08_scheduling/step_scheduler.h"
 
 #include <algorithm>
+#include <exception>
 #include <stdexcept>
 #include <utility>
 
@@ -145,17 +146,24 @@ void ServiceCore::promote_waiting() {
             }
         }
         if (next == waiting_.end()) return;
-        std::string adoption_error;
-        if (next->executor != nullptr && batch_runner_ != nullptr &&
-            !batch_runner_->adopt_cached_prefix(
-                next->executor, next->request_id, *next->request,
-                &adoption_error)) {
-            next->request->mark_failed(
-                adoption_error.empty()
-                ? "cached prefix adoption failed"
-                : adoption_error);
-            observe_completion(*next, now_());
-            continue;
+        if (next->executor != nullptr && batch_runner_ != nullptr) {
+            // 前缀只绑定当前请求。失败时保留终态条目统一释放，继续选择其他请求。
+            std::string adoption_error;
+            bool adopted = false;
+            try {
+                adopted = batch_runner_->adopt_cached_prefix(
+                    next->executor, next->request_id, *next->request, &adoption_error);
+            } catch (const std::exception& error) {
+                adoption_error = error.what();
+            } catch (...) {
+                adoption_error = "cached prefix adoption threw an exception";
+            }
+            if (!adopted) {
+                next->request->mark_failed(
+                    adoption_error.empty() ? "cached prefix adoption failed" : adoption_error);
+                observe_completion(*next, now_());
+                continue;
+            }
         }
         next->cached_prefix_tokens = next->request->prefill_offset();
         Entry entry = std::move(*next);
